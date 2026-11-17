@@ -57,6 +57,24 @@ class PetSystem:
                 return n
         return None
 
+    def current_quality(self, save: PlayerSave, pet_name: str) -> str:
+        """返回存档中的真实品质（基础品质 + 累计进阶次数）。"""
+        info = self.pets.get(pet_name, {})
+        base_quality = str(info.get("品质", "仙胎"))
+        base_idx = (
+            QUALITY_ORDER.index(base_quality)
+            if base_quality in QUALITY_ORDER
+            else 0
+        )
+        pet = self._pets(save).get(pet_name, {})
+        try:
+            evolves = max(0, int(pet.get("evolve", 0)))
+        except (TypeError, ValueError):
+            evolves = 0
+        return QUALITY_ORDER[
+            min(base_idx + evolves, len(QUALITY_ORDER) - 1)
+        ]
+
     def set_active(self, save: PlayerSave, name: str) -> bool:
         pets = self._pets(save)
         if name not in pets:
@@ -125,17 +143,15 @@ class PetSystem:
         pets = self._pets(save)
         if pet_name not in pets:
             return {"ok": False, "msg": f"还没有仙宠「{pet_name}」,先领养喵"}
-        info = self.pets.get(pet_name, {})
-        q = str(info.get("品质", "仙胎"))
-        idx = QUALITY_ORDER.index(q) if q in QUALITY_ORDER else 0
-        if idx >= len(QUALITY_ORDER) - 1:
-            return {"ok": False, "msg": f"「{pet_name}」已达最高品质 {q}"}
-        cost = EVOLVE_COST_PER_LV * pets[pet_name]["level"]
+        quality = self.current_quality(save, pet_name)
+        if quality == QUALITY_ORDER[-1]:
+            return {"ok": False, "msg": f"「{pet_name}」已达最高品质 {quality}"}
+        cost = EVOLVE_COST_PER_LV * int(pets[pet_name].get("level", 1))
         if save.lingshi_total() < cost:
             return {"ok": False, "msg": f"灵石不足(进阶需 {cost})"}
         save.add_lingshi(-cost)
         pets[pet_name]["evolve"] = pets[pet_name].get("evolve", 0) + 1
-        new_q = QUALITY_ORDER[idx + 1]
+        new_q = self.current_quality(save, pet_name)
         return {"ok": True, "msg": f"「{pet_name}」进阶为{new_q}喵!(花费{cost}灵石)",
                 "item": pet_name, "quality": new_q, "price": cost}
 

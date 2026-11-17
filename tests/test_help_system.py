@@ -208,6 +208,22 @@ def test_stats_block_clamps_percent() -> None:
     assert "width:100%" in html and "width:0%" in html
 
 
+def test_malformed_numeric_block_values_fall_back_safely() -> None:
+    """帮助配置里的坏数字不能让整张帮助图失败。"""
+    renderer = _renderer()
+    blocks = [
+        {"type": "bag", "cols": "wide", "cells": "many", "filled": [0]},
+        {"type": "cards", "cols": "三列", "items": [{"name": "天赋"}]},
+        {"type": "stats", "items": [{"label": "属性", "value": "未知", "max": "无穷"}]},
+    ]
+    for block in blocks:
+        html = renderer._spec_page({"title": "容错", "blocks": [block]})
+        assert "容错" in html
+        assert ('class="bag"' in html) or ('class="cardgrid"' in html) or (
+            'class="stats2"' in html
+        )
+
+
 def test_table_block_headers_are_configurable() -> None:
     """表格表头随内容走: 人生轨迹应是"年龄/事件", 不是"指令/说明"。"""
     html = _renderer()._spec_page({

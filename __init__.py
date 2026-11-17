@@ -105,7 +105,12 @@ class NekoArcadePlugin(NekoPluginBase):
         for field in ("value", "data"):
             if hasattr(val, field):
                 inner = getattr(val, field)
-                return inner if inner is not None else default
+                if inner is not None:
+                    return inner
+        # 已识别为结果包装但两个字段都为空 → 显式使用默认值；无包装字段的
+        # 普通对象仍原样返回，兼容宿主给 store 注入的内存实现。
+        if any(hasattr(val, field) for field in ("value", "data")):
+            return default
         return val
 
     async def store_save_user(self, game_id: str, user_id: str, data: Any) -> None:

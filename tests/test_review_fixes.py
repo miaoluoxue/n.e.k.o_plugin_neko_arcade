@@ -301,6 +301,115 @@ def test_same_user_actions_are_serialized():
     assert game.max_active == 1, "同一用户动作不能在 await 处并发执行"
 
 
+def test_tick_never_overlaps_action_and_skips_when_action_owns_lock(monkeypatch):
+    class _TickRaceGame(_FakeGame):
+        def __init__(self):
+            super().__init__("race", "竞态游戏")
+            self.active = 0
+            self.max_active = 0
+            self.action_calls = 0
+            self.tick_calls = 0
+            self.action_entered = asyncio.Event()
+            self.tick_entered = asyncio.Event()
+            self.release_action = asyncio.Event()
+            self.release_tick = asyncio.Event()
+
+        async def handle_action(self, uid, cmd, args=None):
+            self.action_calls += 1
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+            self.action_entered.set()
+            await self.release_action.wait()
+            self.active -= 1
+            return {"facts": [], "outcome": "done", "message": cmd}
+
+        async def on_tick(self, _uid):
+            self.tick_calls += 1
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+            self.tick_entered.set()
+            await self.release_tick.wait()
+            self.active -= 1
+
+    game = _TickRaceGame()
+    brain = _make_brain([game])
+    brain.set_session("alice", "race")
+    brain._sessions_dirty = False
+
+    monkeypatch.setattr(brain, "_maybe_refresh_persona", lambda: None)
+    monkeypatch.setattr(brain, "_prune_session_caches", lambda _now: None)
+    monkeypatch.setattr(brain, "_companion_for", lambda _key: brain.companion)
+    monkeypatch.setattr(brain, "_proactive_for", lambda _key: brain.proactive)
+
+    async def _no_anchor(_session):
+        return None
+
+    monkeypatch.setattr(brain, "_inject_game_anchor", _no_anchor)
+
+    async def run():
+        action = asyncio.create_task(
+            brain.handle_action("race", "落子", {}, user_id="alice")
+        )
+        await asyncio.wait_for(game.action_entered.wait(), timeout=0.5)
+
+        # 用户动作持锁期间，本秒 tick 必须直接跳过。
+        await asyncio.wait_for(brain.tick(), timeout=0.2)
+        assert game.tick_calls == 0
+
+        game.release_action.set()
+        await asyncio.wait_for(action, timeout=0.5)
+
+        # tick 先持锁时，用户动作只能等它结束，不能并行修改同一局状态。
+        game.tick_entered.clear()
+        game.release_tick.clear()
+        tick = asyncio.create_task(brain.tick())
+        await asyncio.wait_for(game.tick_entered.wait(), timeout=0.5)
+        action2 = asyncio.create_task(
+            brain.handle_action("race", "落子", {}, user_id="alice")
+        )
+        await asyncio.sleep(0.01)
+        assert game.action_calls == 1, "tick 持锁时动作不能进入游戏"
+
+        game.release_tick.set()
+        await asyncio.wait_for(tick, timeout=0.5)
+        await asyncio.wait_for(action2, timeout=0.5)
+
+    asyncio.run(run())
+    assert game.max_active == 1, "on_tick 与用户动作不能同时执行"
+
+
+def test_brain_malformed_numeric_configs_use_defaults(caplog):
+    cfg = {
+        "game_anchor_interval": "not-a-number",
+        "background_active_window": None,
+        "game_switch_confirm_ttl": float("nan"),
+        "session_cache_ttl": [],
+        "session_cache_max": 1.5,
+        "session_prune_interval": float("inf"),
+        "proactive_daily_global_limit": object(),
+    }
+    caplog.set_level(logging.WARNING, logger="neko_arcade.brain")
+    brain = GameBrain(
+        _FakePlugin(),
+        _FakeRegistry([_FakeGame("fishing", "钓鱼")]),
+        cfg,
+        None,
+        _FakePush(),
+        None,
+    )
+
+    assert brain._anchor_interval == 20.0
+    assert brain._background_active_window == 900.0
+    assert brain._switch_confirm_ttl == 180.0
+    assert brain._session_cache_ttl == 86400.0
+    assert brain._session_cache_max == 500
+    assert brain._session_prune_interval == 60.0
+    assert brain._proactive_global_limit == 12
+    messages = [record.getMessage() for record in caplog.records]
+    for key in cfg:
+        assert sum(key in message for message in messages) == 1, key
+
+
 def test_same_user_on_different_channels_uses_different_game_state():
     fishing = _FakeGame("fishing", "钓鱼")
     brain = _make_brain([fishing])

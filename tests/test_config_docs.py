@@ -35,3 +35,13 @@ def test_documented_main_config_keys_exist_in_code():
 def test_asset_prefetch_default_stays_opt_in():
     runtime = (ROOT / "core" / "runtime.py").read_text(encoding="utf-8")
     assert 'cfg.get("asset_prefetch", False)' in runtime
+
+
+def test_readme_names_actual_advanced_config_source():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    runtime = (ROOT / "core" / "runtime.py").read_text(encoding="utf-8")
+
+    assert "`plugin.config.dump()`" in readme
+    assert "主插件高级配置位于宿主数据目录的 `data/main/config.json`" not in readme
+    assert "它不是上面这些运行参数的来源" in readme
+    assert "await self.plugin.config.dump()" in runtime

@@ -66,7 +66,7 @@ class LLMClient:
             url = (self.base_url or "https://generativelanguage.googleapis.com/v1beta/models") + f"/{self.model}:generateContent"
             headers = {"Content-Type": "application/json"}
             if self.api_key:
-                url += f"?key={self.api_key}"
+                headers["x-goog-api-key"] = self.api_key
             body = {"contents": [{"parts": [{"text": prompt}]}]}
         else:
             raise ValueError(f"不支持的 provider: {self.provider}")
@@ -220,5 +220,13 @@ class LLMProvider:
         except asyncio.TimeoutError:
             log.warning("LLM 调用超时")
         except Exception as exc:
-            log.warning("LLM 调用失败: %s", exc)
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status is None:
+                log.warning("LLM 调用失败: %s", type(exc).__name__)
+            else:
+                log.warning(
+                    "LLM 调用失败: %s (HTTP %s)",
+                    type(exc).__name__,
+                    status,
+                )
         return None

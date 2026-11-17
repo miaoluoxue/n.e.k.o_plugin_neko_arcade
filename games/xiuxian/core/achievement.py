@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Dict, List
 
 from .player import PlayerSave
+
+log = logging.getLogger("neko_arcade.xiuxian.achievement")
 
 
 def _stats(save: PlayerSave) -> Dict[str, Any]:
@@ -68,7 +71,12 @@ class Achievement:
                     unlocked.add(a["id"])
                     save.achievements.append(a["id"])
                     news.append(a)
-            except Exception:
+            except Exception as exc:  # noqa: BLE001 - 单个成就坏数据不能阻断其余成就
+                log.warning(
+                    "成就检查失败 achievement=%s error=%s",
+                    a.get("id", "<unknown>"),
+                    type(exc).__name__,
+                )
                 continue
         return news
 

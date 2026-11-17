@@ -10,12 +10,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
 from .secrets import protect_secret, unprotect_secret
+
+log = logging.getLogger("neko_arcade.config")
 
 # 兜底默认值(代码目录旁的 data/)，仅在拿不到 SDK 数据目录时使用
 _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -99,7 +102,12 @@ def _seed_defaults(data_dir: str) -> None:
                     shutil.copy2(src, dst)
                 elif name in _REFRESH_NAMES and not _same_bytes(src, dst):
                     shutil.copy2(src, dst)
-            except Exception:
+            except Exception as exc:  # noqa: BLE001 - 单个静态配置失败不该阻断启动
+                log.warning(
+                    "同步出厂配置失败 file=%s error_type=%s",
+                    os.path.relpath(dst, target),
+                    type(exc).__name__,
+                )
                 continue
 
 

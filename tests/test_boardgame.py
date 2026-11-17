@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import time
 from pathlib import Path
 
 from plugin.plugins.neko_arcade.games.boardgame import BoardGame
@@ -361,3 +362,83 @@ def test_game_lines_come_from_injected_companion() -> None:
     out = asyncio.run(game.handle_action("u", "五子棋"))
     assert "人格化台词" in out["message"]
     assert comp.calls and comp.calls[0][0] == "boardgame"
+
+
+def test_on_tick_uses_the_players_companion_slot() -> None:
+    """静默提醒也必须按 user_id 取陪伴层，不能落到 default 的人设缓存。"""
+    class _LineCompanion:
+        def should_nudge(self, *_args, **_kwargs):
+            return True
+
+        async def line(self, *_args, **_kwargs):
+            return "该你落子了喵"
+
+    class _Router:
+        def __init__(self):
+            self.users = []
+
+        def for_session(self, user_id):
+            self.users.append(user_id)
+            return _LineCompanion()
+
+    async def run():
+        game = _game(show_image="never")
+        router = _Router()
+        game._companion_svc = router
+        state = gm.new_state()
+        state.update({
+            "mode": "gomoku", "started": time.time(), "over": "",
+            "result": "", "talk": [], "nudges": 0, "last_nudge": 0,
+            "last_ts": 0,
+        })
+        data = game._new_player()
+        data["game"] = state
+        await game._save("alice", data)
+
+        line = await game.on_tick("alice")
+        assert line == "该你落子了喵"
+        assert router.users == ["alice", "alice"]
+
+    asyncio.run(run())
+
+
+def test_corrupt_saved_level_falls_back_without_breaking_game() -> None:
+    """旧档/坏档里的 level 不是数字时，仍能看盘、落子和查看状态。"""
+    async def run():
+        game = _game(show_image="never")
+        state = gm.new_state()
+        state.update({
+            "mode": "gomoku", "started": time.time(), "over": "",
+            "result": "", "talk": [], "nudges": 0, "last_nudge": 0,
+            "last_ts": time.time(), "level": "坏档",
+        })
+        data = game._new_player()
+        data["game"] = state
+        await game._save("alice", data)
+
+        board = await game.handle_action("alice", "棋盘")
+        assert board["outcome"] == "board"
+        assert "正常" in board["message"]
+
+        move = await game.handle_action("alice", "H8")
+        assert move["outcome"] not in ("illegal", "idle", "chat")
+
+        status = await game.get_status("alice")
+        assert status["level"] == "正常"
+
+    asyncio.run(run())
+
+
+def test_text_board_failure_returns_readable_fallback(monkeypatch, caplog) -> None:
+    """渲染和文字棋盘同时失败时，仍给玩家明确提示并记录原因。"""
+    game = _game()
+    game._render = None
+
+    def broken_board(_state):
+        raise RuntimeError("board formatter broke")
+
+    monkeypatch.setattr(gm, "text_board", broken_board)
+    result = asyncio.run(game.handle_action("u", "五子棋"))
+    assert result["outcome"] == "start"
+    assert "棋盘暂时无法显示" in result["message"]
+    assert "文字棋盘生成失败" in caplog.text

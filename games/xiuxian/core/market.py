@@ -22,7 +22,6 @@ class MarketManager:
     def __init__(self, game: Any, catalog: ItemCatalog) -> None:
         self.game = game
         self.catalog = catalog
-        self._auction: Optional[Dict[str, Any]] = None
 
     # ── 商店 ─────────────────────────────
 
@@ -64,22 +63,23 @@ class MarketManager:
 
     # ── 拍卖行(NPC 星阁) ─────────────────
 
-    def open_auction(self) -> Dict[str, Any]:
-        """星阁开拍一件物品。"""
+    def open_auction(self, save: PlayerSave) -> Dict[str, Any]:
+        """为指定玩家开拍一件物品，状态随该玩家存档隔离并持久化。"""
         pool = self.catalog.auction_pool
         item = random.choice(pool) if pool else None
         if item is None:
             return {"ok": False, "msg": "拍卖行暂无可拍物品"}
         base = max(100, self.catalog.sell_price(item))
-        self._auction = {
+        auction = {
             "item": item, "base": base, "npc_bid": base,
             "bidder": "星阁", "opened": time.time(),
         }
-        return {"ok": True, "auction": self._auction}
+        save.extra["auction"] = auction
+        return {"ok": True, "auction": auction}
 
     async def bid(self, save: PlayerSave, amount: int) -> Dict[str, Any]:
         """玩家出价；压过 NPC 上限即成交，否则 NPC 反超。"""
-        a = self._auction
+        a = save.extra.get("auction")
         if not a:
             return {"ok": False, "msg": "当前没有拍卖品,发「拍卖」开拍"}
         base = a["base"]
@@ -92,7 +92,7 @@ class MarketManager:
                 return {"ok": False, "msg": f"灵石不足(需要 {amount})"}
             save.add_lingshi(-amount)
             save.bag[a["item"]["name"]] = save.bag.get(a["item"]["name"], 0) + 1
-            self._auction = None
+            save.extra.pop("auction", None)
             return {"ok": True, "won": True,
                     "msg": f"成交喵!以 {amount} 灵石拍得 {a['item']['name']}",
                     "item": a["item"]["name"], "price": amount}

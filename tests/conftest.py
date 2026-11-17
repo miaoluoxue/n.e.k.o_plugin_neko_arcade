@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 import types
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +38,53 @@ if not _installed:
     _games_pkg = types.ModuleType("plugin.plugins.neko_arcade.games")
     _games_pkg.__path__ = [str(ROOT / "games")]
     sys.modules["plugin.plugins.neko_arcade.games"] = _games_pkg
+
+    # 插件入口 ``__init__.py`` 在真实宿主里依赖 SDK。独立跑单元测试时提供
+    # 与宿主 ``Ok`` / ``Err`` 契约一致的最小替身，避免把宿主源码复制进仓库；
+    # CI 已挂载真实 SDK 时不会走到这里。
+    _sdk_pkg = types.ModuleType("plugin.sdk")
+    _sdk_pkg.__path__ = []
+
+    class SdkError(RuntimeError):
+        pass
+
+    @dataclass(frozen=True)
+    class Ok:
+        value: object
+
+        def is_err(self) -> bool:
+            return False
+
+    @dataclass(frozen=True)
+    class Err:
+        error: object
+
+        def is_err(self) -> bool:
+            return True
+
+    class NekoPluginBase:
+        pass
+
+    _sdk_plugin = types.ModuleType("plugin.sdk.plugin")
+    _sdk_plugin.Err = Err
+    _sdk_plugin.NekoPluginBase = NekoPluginBase
+    _sdk_plugin.Ok = Ok
+    _sdk_plugin.SdkError = SdkError
+
+    def _identity_decorator(*args, **_kwargs):
+        if len(args) == 1 and isinstance(args[0], type):
+            return args[0]
+
+        def decorate(target):
+            return target
+
+        return decorate
+
+    for _name in ("lifecycle", "llm_tool", "message", "neko_plugin", "plugin_entry"):
+        setattr(_sdk_plugin, _name, _identity_decorator)
+
+    sys.modules["plugin.sdk"] = _sdk_pkg
+    sys.modules["plugin.sdk.plugin"] = _sdk_plugin
 
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))

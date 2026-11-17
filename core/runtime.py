@@ -357,8 +357,11 @@ class ArcadeRuntime:
                 model = str(llm.get("model", "") or "")
                 api_key = str(llm.get("api_key", "") or "")
                 base_url = str(llm.get("base_url", "") or "")
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - 配置损坏时回退旧插件配置
+            log.warning(
+                "读取自建 LLM 配置失败，回退插件配置 error_type=%s",
+                type(exc).__name__,
+            )
         if not provider or not model:
             # 兼容旧配置(plugin 配置 neko_arcade.llm_main_*)
             provider = self.cfg.get("llm_main_provider", "")

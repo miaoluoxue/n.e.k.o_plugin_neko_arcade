@@ -121,6 +121,16 @@ class BoardGame(GameAdapter):
         except (TypeError, ValueError):
             return 2
 
+    def _state_level(self, state: Optional[Dict[str, Any]]) -> int:
+        """读取对局难度；旧档/坏档回退到配置值，始终返回 1..3。"""
+        raw = (state or {}).get("level")
+        try:
+            level = int(raw if raw is not None else self._level())
+        except (TypeError, ValueError, OverflowError):
+            log.debug("棋局难度值非法，使用配置默认值: %r", raw)
+            level = self._level()
+        return max(1, min(3, level))
+
     def _mode_cfg(self, mode_id: str) -> Dict[str, Any]:
         base: Dict[str, Any] = {"level": self._level()}
         got = (self._cfg("modes", {}) or {}).get(mode_id)
@@ -270,7 +280,7 @@ class BoardGame(GameAdapter):
         # ⚠️ pending() 的含义是"轮到玩家"; 玩家走完就不是他的回合了,
         #    该猫娘动 —— 之前写成 if pending(...) 导致她永远不应手(踩过)。
         if not mode.pending(state):
-            her = mode.cat_move(state, level=int(state.get("level") or self._level()),
+            her = mode.cat_move(state, level=self._state_level(state),
                                 rng=self._rng)
             if her is not None:
                 her_out = mode.apply_move(state, her)
@@ -396,7 +406,7 @@ class BoardGame(GameAdapter):
         所以这里把出图放回唯一出口 —— 所有落子/开局都走它。
         """
         mode = MODES.get(str(state.get("mode") or "gomoku"))
-        lv = LEVELS.get(int(state.get("level") or 2), "正常")
+        lv = LEVELS.get(self._state_level(state), "正常")
         head = f"🎴 {mode.NAME}（难度 {lv}）" if mode else "🎴 棋类对弈"
         try:
             limit = max(0, int(self._cfg("undo_limit", 3)))
@@ -420,8 +430,10 @@ class BoardGame(GameAdapter):
         else:
             try:                                    # 渲染不可用 → 文字棋盘兜底
                 result["message"] = f"{msg}\n\n{mode.text_board(state)}"
-            except Exception:
-                pass
+            except Exception as exc:
+                log.warning("文字棋盘生成失败: %s/%s error=%s",
+                            mode.NAME, state.get("mode"), exc)
+                result["message"] = f"{msg}\n（棋盘暂时无法显示喵，发「棋盘」可以重试）"
         return result
 
     async def _board_png(self, mode: Any, state: Dict[str, Any]) -> Optional[bytes]:
@@ -437,7 +449,7 @@ class BoardGame(GameAdapter):
                 title=f"{mode.NAME} · 猫娘对弈",
                 subtitle=self._situation(state),
                 blocks=[block],
-                rows=[["玩法", f"{mode.NAME}（难度 {LEVELS.get(int(state.get('level') or 2), '正常')}）"],
+                rows=[["玩法", f"{mode.NAME}（难度 {LEVELS.get(self._state_level(state), '正常')}）"],
                       ["落子", _HOWTO.get(mode_id, "")]],
                 commands=[["棋盘", "重新出图"], ["悔棋", "撤回你和猫娘各一手"],
                           ["认输", "结束这一局"]],
@@ -457,7 +469,7 @@ class BoardGame(GameAdapter):
             mode = MODES.get(str(state.get("mode") or "gomoku"))
             if mode is None or not mode.pending(state):
                 return
-            comp = self._companion()
+            comp = self._companion(user_id)
             if comp is None or not comp.should_nudge(
                     float(state.get("last_ts") or 0), nudges=int(state.get("nudges") or 0)):
                 return
@@ -481,7 +493,7 @@ class BoardGame(GameAdapter):
         return {"in_game": bool(state) and not state.get("over"),
                 "mode": mode.NAME if mode else "",
                 "moves": len(state.get("moves") or []),
-                "level": LEVELS.get(int(state.get("level") or 2), "正常"),
+                "level": LEVELS.get(self._state_level(state), "正常"),
                 "wins": int(stats.get("wins") or 0),
                 "losses": int(stats.get("losses") or 0),
                 "draws": int(stats.get("draws") or 0),
@@ -534,6 +546,9 @@ class BoardGame(GameAdapter):
         for key, value in base["stats"].items():
             stats.setdefault(key, value)
         data["stats"] = stats
+        game = data.get("game")
+        if isinstance(game, dict):
+            game["level"] = self._state_level(game)
         return data
 
     async def _save(self, user_id: str, data: Dict[str, Any]) -> None:

@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 from datetime import date
@@ -34,6 +35,7 @@ from .data import (
 )
 
 _DATA = None
+log = logging.getLogger("neko_arcade.fishing")
 
 
 def _load_fishdata() -> Dict[str, Any]:
@@ -492,11 +494,8 @@ class FishingGame(GameAdapter):
         price = item["price"]
         if price <= 0:
             return {"message": f"「{item['name']}」不卖喵"}
-        # 幂等: 已拥有的鱼竿/鱼饵不再扣费(宿主可能重复执行同一指令)
+        # 鱼竿是永久装备，重复购买直接拦截；鱼饵是消耗品，必须允许反复补货。
         if item["id"] in RODS and item["id"] in data["rods"]:
-            return {"message": f"「{item['name']}」你已经有了喵,不用重复买~",
-                    "outcome": "buy_idle", "facts": [{"kind": "buy_idle", "item": item["id"]}]}
-        if item["id"] not in RODS and item["id"] != "plain" and data["baits"].get(item["id"], 0) > 0:
             return {"message": f"「{item['name']}」你已经有了喵,不用重复买~",
                     "outcome": "buy_idle", "facts": [{"kind": "buy_idle", "item": item["id"]}]}
         if data["coins"] < price:
@@ -533,7 +532,8 @@ class FishingGame(GameAdapter):
                 "tank_count": len(data["tank"]["fishes"]),
                 "rod": RODS[data["rod"]]["name"],
             }
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - 面板失败时退回无数据，但不能静默
+            log.warning("钓鱼状态读取失败 error=%s", type(exc).__name__)
             return {}
 
     def _tank_upgrade_cost(self, level: int) -> int:

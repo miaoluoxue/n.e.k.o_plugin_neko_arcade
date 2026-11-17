@@ -17,7 +17,7 @@ class MsgPack:
     # 触发类型
     def trigger_type(self, trigger_type) -> "MsgPack":
         if self.data.get("trigger_type") is not None:
-            raise "警告，请勿循环使用同一个pack"
+            raise ValueError("警告，请勿循环使用同一个pack")
         self.data["trigger_type"] = trigger_type
         return self
 

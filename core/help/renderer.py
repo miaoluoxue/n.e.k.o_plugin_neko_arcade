@@ -198,6 +198,15 @@ def _esc(text: Any) -> str:
     return _html.escape(str(text if text is not None else ""), quote=True)
 
 
+def _bounded_int(value: Any, default: int, minimum: int, maximum: int) -> int:
+    """把配置里的数字安全收敛到可用范围，坏值回退默认值。"""
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        number = default
+    return max(minimum, min(maximum, number))
+
+
 class HelpRenderer:
     """帮助图渲染器(统一入口)。"""
 
@@ -404,7 +413,7 @@ class HelpRenderer:
         head = "".join(f"<th>{_esc(h)}</th>" for h in headers)
         body = "".join(
             f'<tr><td class="k">{_esc(r[0])}</td><td class="d">{_esc(r[1])}</td></tr>'
-            for r in rows if len(r) >= 2)
+            for r in rows if isinstance(r, (list, tuple)) and len(r) >= 2)
         return f'<table class="table"><tr>{head}</tr>{body}</table>'
 
     def _board(self, block: Dict[str, Any]) -> str:
@@ -479,7 +488,8 @@ class HelpRenderer:
         items = block.get("items") or []
         if kind in ("chips", "list"):
             names = [str(i.get("name") if isinstance(i, dict) else i) for i in items]
-            return head + self._chips(names, limit=block.get("limit") or 12)
+            limit = _bounded_int(block.get("limit"), 12, 1, 20)
+            return head + self._chips(names, limit=limit)
         if kind == "table":
             headers = block.get("headers") or ["指令", "说明"]
             return head + self._table(block.get("rows") or [], headers)
@@ -508,11 +518,12 @@ class HelpRenderer:
                        _esc(it.get("sub") or "")))
             return head + f'<div class="slots">{"".join(parts)}</div>'
         if kind == "bag":
-            cols = int(block.get("cols") or 8)
+            cols = _bounded_int(block.get("cols"), 8, 1, 16)
             filled = set(block.get("filled") or [])
             icons = block.get("icons") or []
             cells = []
-            for i in range(int(block.get("cells") or (cols * 2))):
+            cell_count = _bounded_int(block.get("cells"), cols * 2, 1, 200)
+            for i in range(cell_count):
                 glyph = ""
                 if i < len(icons) and icons[i]:
                     glyph = f'<span class="emoji">{self._icon(str(icons[i]))}</span>'
@@ -523,7 +534,7 @@ class HelpRenderer:
         if kind == "board":
             return head + self._board(block)
         if kind == "cards":
-            cols = max(1, min(int(block.get("cols") or 3), 4))
+            cols = _bounded_int(block.get("cols"), 3, 1, 4)
             items_html = []
             for it in items:
                 if not isinstance(it, dict):
@@ -543,10 +554,10 @@ class HelpRenderer:
                 if not isinstance(it, dict):
                     continue
                 value = it.get("value", 0)
-                top = float(it.get("max") or 10) or 10.0
                 try:
+                    top = float(it.get("max") or 10) or 10.0
                     pct = max(0.0, min(100.0, float(value) / top * 100.0))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError, ZeroDivisionError):
                     pct = 0.0
                 note = str(it.get("note") or "")
                 note_html = f'<span class="statnt">{_esc(note)}</span>' if note else ""

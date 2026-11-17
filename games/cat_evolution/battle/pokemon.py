@@ -49,8 +49,10 @@ class Pokemon:
         return f"【{self.name} 技能列表:{self.skillGroup}】"
 
     def __eq__(self, other):
-        if self is None or other is None:  # 无源伤害
+        if other is None:
             return False
+        if not isinstance(other, Pokemon):
+            return NotImplemented
         return self.id == other.id
 
     def read_pokemon_data(self):
@@ -700,7 +702,7 @@ class Pokemon:
     def change_csd(self, skill, func):
         self.msg_manager.register(
             new_buff(self, Trigger.GET_CSD).name(skill).checker(is_self())
-            .handler(lambda pack: pack.change_crit(func)))
+            .handler(lambda pack: pack.change_csd(func)))
 
 
 #

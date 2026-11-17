@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import sys
+import types
 
-from plugin.plugins.neko_arcade.adapters.llm_client import LLMProvider
+from plugin.plugins.neko_arcade.adapters.llm_client import LLMClient, LLMProvider
 from plugin.plugins.neko_arcade.core.llm_gateway import LLMGateway
 
 
@@ -18,6 +21,87 @@ class FakeProvider:
         if self.fail:
             raise RuntimeError("boom")
         return self.out
+
+
+def _install_fake_httpx(monkeypatch, response):
+    captured = {}
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            captured["client_kwargs"] = kwargs
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return None
+
+        async def post(self, url, *, headers, json):
+            captured.update(url=url, headers=headers, json=json)
+            return response
+
+    monkeypatch.setitem(
+        sys.modules,
+        "httpx",
+        types.SimpleNamespace(AsyncClient=FakeAsyncClient),
+    )
+    return captured
+
+
+def test_gemini_key_uses_header_and_never_url(monkeypatch):
+    class SuccessResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "喵"}]}}]}
+
+    captured = _install_fake_httpx(monkeypatch, SuccessResponse())
+    secret = "gemini-secret-key"
+    client = LLMClient(
+        "gemini",
+        "gemini-2.0-flash",
+        api_key=secret,
+        base_url="https://gemini.example/v1beta/models",
+    )
+
+    assert asyncio.run(client.call("你好")) == "喵"
+    assert secret not in captured["url"]
+    assert "?key=" not in captured["url"]
+    assert captured["headers"]["x-goog-api-key"] == secret
+
+
+def test_llm_failure_log_has_type_and_status_but_no_secret_or_url(
+    monkeypatch, caplog
+):
+    class FailureResponse:
+        status_code = 401
+
+        def raise_for_status(self):
+            exc = RuntimeError(
+                "failed at https://secret-url.example/?key=gemini-secret-key")
+            exc.response = types.SimpleNamespace(status_code=self.status_code)
+            raise exc
+
+    _install_fake_httpx(monkeypatch, FailureResponse())
+    client = LLMClient(
+        "gemini",
+        "gemini-2.0-flash",
+        api_key="gemini-secret-key",
+        base_url="https://gemini.example/v1beta/models",
+    )
+    provider = LLMProvider(call_timeout=0.5)
+    provider._client = client
+
+    caplog.set_level(logging.WARNING, logger="neko_arcade.llm")
+    assert asyncio.run(provider.call("你好")) is None
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert "RuntimeError" in logged
+    assert "HTTP 401" in logged
+    assert "gemini-secret-key" not in logged
+    assert "secret-url.example" not in logged
 
 
 def test_scene_caches_by_key_and_counts() -> None:
