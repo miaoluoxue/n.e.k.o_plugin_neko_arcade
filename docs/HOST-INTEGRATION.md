@@ -56,6 +56,39 @@
 
 在这些权限标识正式发布前，不应在 `plugin.toml` 猜测或虚构不存在的权限名。
 
+## 完整权限清单
+
+下表中的 ID 是本次审查使用的权限标签，用于后续映射云玩家正式模板，不是当前 SDK 已存在的字段名。
+
+| 审计 ID | 权限 | 实际 API/资源 | 启停与回滚 |
+|---|---|---|---|
+| `HOST_LIFECYCLE` | 生命周期 | `@lifecycle("startup"/"shutdown")` | 停用插件即停止 |
+| `HOST_ENTRY` | 面板/入口调用 | `@plugin_entry`、`@ui` action | 面板关闭后聊天入口仍可存在 |
+| `HOST_LLM_TOOL` | LLM 工具注册 | `@llm_tool play_game/send_photo` | 不注册时仅面板/聊天文本可调用 |
+| `HOST_CHAT_EVENT` | 聊天活动监听 | `@message chat_activity` | 缺少时后台活动窗口不刷新 |
+| `HOST_PUSH_MESSAGE` | 消息与上下文注入 | `plugin.push_message` 的 `respond/read/blind` | 推送失败时返回/记录降级结果 |
+| `HOST_IMAGE_PART` | 原生图片气泡 | `parts[type=image]`、`ctx.images.upload` | 不可用时回退 markdown 或文字 |
+| `HOST_CONFIG_READ` | 读运行配置 | `plugin.config.dump()` | 使用安全默认值 |
+| `HOST_STORE` | 持久化键值 | `plugin.store.get/set` | 失败时游戏可运行但不保证跨会话恢复 |
+| `HOST_DATA_PATH` | 私有数据目录 | `plugin.data_path()` | 老宿主回退插件目录旁 `data/` |
+| `HOST_CACHE_PATH` | 缓存目录 | `plugin.cache_path()` | 不可用时帮助图不缓存 |
+| `HOST_STATIC_UI` | 静态面板 | `register_static_ui` | 仅面板不可用 |
+| `HOST_PERSONA_READ` | 宿主角色人设读取 | 宿主 `config/characters*.json`、角色环境变量 | 缺失时使用默认猫娘 |
+| `HOST_CTX_PRIVATE` | 推送目标解析 | `ctx._current_lanlan`、`ctx._host_ctx` | 缺失时退回单角色默认目标 |
+| `FS_PLUGIN_DATA_RW` | 插件文件读写 | 存档、图片、帮助缓存、配置 | 删除插件数据可清理 |
+| `FS_USER_PHOTO_READ` | 用户图库读取 | 当前用户上传目录和插件公共图库 | 不扫描其他用户目录 |
+| `NET_HTTPS_ASSETS` | 外置素材下载 | `urllib.request`，固定清单和 SHA-256 | 关闭 `asset_auto_download` 可禁用 |
+| `NET_HTTPS_HISTORY` | 历史事件查询 | `urllib.request` | 网络失败回退本地内容 |
+| `NET_HTTPS_LLM` | 独立 LLM | `httpx`，用户配置的 provider/base_url | 清空配置即回退模板 |
+| `BROWSER_RENDER` | HTML 页面截图 | 插件 HTML 渲染器/宿主浏览器 | 失败回退 PIL 或文字 |
+| `IMAGE_PROCESS` | Pillow 图片处理 | 卡片、头像、图片校验与缩放 | 失败保留文字结果 |
+
+明确**不使用**：宿主记忆数据库读写、宿主对话数据库写操作、桌面截图、窗口枚举、
+注册表、进程启动/查询、键鼠输入、游戏 Hook、代理 DLL、UE4SS、BepInEx。
+
+红线审计：未发现写宿主记忆库；猫娘可见内容和隐藏上下文均通过官方
+`push_message` 通道。
+
 ## 回滚
 
 - 关闭插件并删除插件数据即可清空存档、会话和图库索引。
