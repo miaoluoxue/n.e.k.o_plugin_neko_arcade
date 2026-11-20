@@ -4,6 +4,23 @@
 当前 `plugin.toml` 只声明 UI surface 的 `state:read`、`action:call`；宿主云玩家
 权限模板发布后，应把下表能力映射为正式权限声明。
 
+> 红线结论：不写 N.E.K.O 本体记忆库、对话数据库或角色记忆卡。本插件产生的
+> 猫娘可见台词和隐藏上下文只通过官方 `push_message` 注入。
+
+## 高风险权限使用矩阵（发布前必读）
+
+本表按当前代码事实描述，**不把“需要用户确认”写成“默认关闭”**。
+
+| 高风险能力 | 使用插件 | 为什么必须 | 当前默认状态 | 用户确认与限制 | 回滚 |
+|---|---|---|---|---|---|
+| 宿主记忆/对话写入 | 无 | 没有此能力也能完成游戏 | 未使用 | 插件存档、会话和统计只写自己的 Store/数据目录 | 无需回滚 |
+| 猫娘回复/隐藏上下文 | `neko_arcade`、`neko_fishpower`、`neko_pawpilot`、`neko_pbz`、`neko_terraria` | 回复必须由宿主当前人设生成 | 按功能需要调用 | 只走官方 `push_message` 的 `respond/read/blind`；不写角色记忆卡 | 关闭对应推送开关或停用插件 |
+| 代理 DLL / UE4SS | 仅 `neko_pbz` | PBZ 游戏侧状态和字幕需要 UE4SS 加载自有 Mod | `neko_arcade` 未使用 | `neko_arcade` 没有 DLL、Hook 或 BepInEx | 不适用 |
+| 键鼠输入注入 | 仅 `neko_pawpilot` | 用户明确同意后接力驾驶 | `neko_arcade` 未使用 | `neko_arcade` 不注入键鼠 | 不适用 |
+| 启动游戏进程 | 仅 `neko_terraria` | 拉起用户主动连接的 AI 游戏客户端 | `neko_arcade` 未使用 | `neko_arcade` 不启动游戏进程 | 不适用 |
+| 屏幕截图 | `neko_pbz`、`neko_fishpower`、`neko_pawpilot`、`neko_terraria` | 游戏视觉侦察或 HUD OCR | `neko_arcade` 未使用 | `neko_arcade` 只渲染自有 HTML，不截桌面 | 不适用 |
+| 私有照片/文件读写 | `neko_arcade`、`neko_pawpilot` 保存照片；六个插件均有各自的数据目录 | 图库、截图、存档和游标必须持久化 | `neko_arcade` 仅在用户选择图片或游戏发图时读取 | 用户通过文件选择器主动上传；不扫描私人相册，不写宿主记忆库 | 删除插件相册/数据目录 |
+
 ## 声明=实际
 
 ## 宿主能力
