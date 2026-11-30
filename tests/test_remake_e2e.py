@@ -113,9 +113,7 @@ async def main():
     check("已选 3 个天赋", len(game._cache[uid]["chosen"]) == 3, game._cache[uid]["chosen"])
     check("状态=prop", game._cache[uid]["state"] == "prop", game._cache[uid]["state"])
 
-    # ⚠️ 适配坑: total 不是固定 20, 天赋 status 加成会改变可分配总和(如 21~34)。
-    # 必须从返回 facts 读真实 total, 不能写死「5 5 5 5」(和=20), 否则 total≠20
-    # 时测试随机失败。玩家侧同理: 游戏提示的示例也必须跟真实 total 走。
+    # 可分配 total 受天赋影响，必须读 facts，不能写死 20。
     total = 20
     for f in r.get("facts", []):
         if f.get("kind") == "prop_prompt":

@@ -314,6 +314,20 @@ class BrainSessionMixin:
             return {"message": f"没有找到游戏「{game_id}」喵"}
         if not game.enabled:
             return {"message": f"「{game.name}」已经停用了喵，去面板把它打开吧"}
+        # 同一游戏 3 秒内 start_game 幂等，避免双击重置会话与存档。
+        if self.session_game(key) == game_id:
+            started_at = float(self._session_start_table().get(key, 0.0))
+            if started_at and (time.time() - started_at) < 3.0:
+                persona = self._companion_for(key).persona
+                return {
+                    "game": game_id,
+                    "game_name": game.name,
+                    "game_icon": game.icon,
+                    "user_call": persona.user_call,
+                    "started": True,
+                    "already_started": True,
+                    "mood": persona.mood.snapshot(),
+                }
         # 面板直接开新游戏：旧会话要完整收尾（含 on_stop），不能只清字段。
         await self._end_current_game(key)
         self._clear_pending_switch(key)
@@ -453,6 +467,9 @@ class BrainSessionMixin:
         cmd: str,
         session: SessionLike,
         args: Dict[str, Any],
+        *,
+        source: str = "",
+        call_id: str = "",
     ) -> Dict[str, Any]:
         """用户确认换游戏：完整收尾旧会话，再开始并执行新游戏。"""
         key = coerce_session_key(session)
@@ -497,7 +514,8 @@ class BrainSessionMixin:
 
         inner_args = {key: value for key, value in args.items() if key != "switch_to"}
         result = await self._handle_action_unlocked(
-            target.id, target_cmd, inner_args, key
+            target.id, target_cmd, inner_args, key,
+            source=source, call_id=call_id,
         )
         if isinstance(result, dict) and from_id and from_id != target.id:
             note = (

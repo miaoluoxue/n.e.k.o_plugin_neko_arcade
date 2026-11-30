@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Dict, List
 
 from .help import HelpRenderer, normalize_help, resolve_topic
 
 log = logging.getLogger("neko_arcade.brain")
+
+# 同一游戏同一主题的帮助图 8 秒内只推一次，挡住双击和重复回调。
+HELP_REPEAT_WINDOW = 8.0
 
 
 class BrainHelpMixin:
@@ -72,6 +76,20 @@ class BrainHelpMixin:
         if not game:
             msg = f"没有找到游戏「{game_id}」喵"
             return {"message": msg, "summary": msg}
+
+        now = time.time()
+        cache = getattr(self, "_last_help_ts", None)
+        if not isinstance(cache, dict):
+            cache = {}
+            self._last_help_ts = cache
+        help_key = (game_id, (topic or "").strip())
+        if now - float(cache.get(help_key, 0.0) or 0.0) < HELP_REPEAT_WINDOW:
+            msg = f"{game.name}的帮助刚发过喵，先看上面那张就好"
+            return {"message": msg, "summary": msg, "image": True,
+                    "duplicate": True,
+                    "meta": {"agent": {"delivery": "silent"}}}
+        cache[help_key] = now
+
         try:
             help_data = await self.registry.get_help(game_id)
             doc = normalize_help(help_data or {}, game_id, game.name)

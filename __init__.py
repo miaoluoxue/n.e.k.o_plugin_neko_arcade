@@ -16,7 +16,8 @@ from plugin.sdk.plugin import (
     plugin_entry,
 )
 
-from .core.session import SessionKey, resolve_session_key
+from .core.brain_config import safe_int_config
+from .core.session import SessionKey, host_call_meta, resolve_session_key
 
 PUSH_SOURCE = "neko_arcade"
 STORE_PREFIX = "game_user_data"
@@ -53,8 +54,7 @@ class NekoArcadePlugin(NekoPluginBase):
         # 延迟导入，避免模块加载时级联导入导致部分加载
         from .core import ArcadeRuntime
 
-        # 静态 UI 必须在同步段注册，路由才能找到 /plugin/neko_arcade/ui/；
-        # plugin.toml [[plugin.ui.panel]] entry 指向 static/index.html。
+        # 静态 UI 必须在同步段注册，路由才能找到 /plugin/neko_arcade/ui/。
         if (self.config_dir / "static").exists():
             ok = self.register_static_ui(
                 "static",
@@ -107,8 +107,7 @@ class NekoArcadePlugin(NekoPluginBase):
                 inner = getattr(val, field)
                 if inner is not None:
                     return inner
-        # 已识别为结果包装但两个字段都为空 → 显式使用默认值；无包装字段的
-        # 普通对象仍原样返回，兼容宿主给 store 注入的内存实现。
+        # 结果包装两个字段都为空时用默认值；无包装的普通对象原样返回。
         if any(hasattr(val, field) for field in ("value", "data")):
             return default
         return val
@@ -122,9 +121,7 @@ class NekoArcadePlugin(NekoPluginBase):
 
     @plugin_entry(id="list_games", name="游戏列表", description="列出所有可玩的小游戏名(按需查询, 一次调用即可, 不要反复调用)。",
                   input_schema={"type": "object", "properties": {}},
-                  # agent_hidden: 查询类入口不参与 LLM 自动路由——宿主评估器若看到
-                  # list_games/game_status 会把"玩钓鱼"路由成"先查列表", 而不是调
-                  # play_game。LLM 路由只留 play_game 一个游戏入口(见其注释)。
+                  # 查询类入口隐藏，避免宿主把「玩钓鱼」错路由成先查列表。
                   metadata={"agent_hidden": True},
                   llm_result_fields=["message"])
     async def entry_list_games(self, **_) -> Any:
@@ -142,25 +139,19 @@ class NekoArcadePlugin(NekoPluginBase):
                   input_schema={"type": "object", "properties": {
                       "input": {"type": "string", "description": "用户说的原话，如「塔罗牌」「占卜」「钓鱼」「抛竿」「人生重开」"},
                   }, "required": ["input"]},
-                  # 宿主按 summary 字段拼装任务结果喂给对话 LLM，猫娘才能对游戏结果有反馈。
-                  # ⚠️ 这是唯一对宿主 LLM 路由可见的 entry——list_games/game_status/game_help
-                  # 都已 agent_hidden(宿主评估器会把"玩钓鱼"错路由成"先查列表/状态")。
+                  # 宿主按 summary 拼装任务结果；这是唯一对 LLM 路由可见的入口。
                   llm_result_fields=["summary"])
     async def entry_play_game(self, input: str = "", game: str = "", cmd: str = "",
                               switch_to: str = "", args: dict = None, **_) -> Any:
         if not self.rt or not self.rt.brain:
             return Err(SdkError("猫娘小游戏还没准备好"))
         session = self._session_for(_)
+        source, call_id = host_call_meta(_)
         args = dict(args or {})
         switch_to = str(switch_to or args.get("switch_to") or "").strip()
         if switch_to:
             args["switch_to"] = switch_to
-        # 兼容两种调用: 新面板/内部传 input(原话) → parse_input 自动匹配;
-        # 旧面板传 game+cmd → 直接定位。LLM 走动态 play_game 工具 → tool_play_game
-        # → entry_play_game(input=...) → 这里 parse_input 路由(含弱指令兜底)。
-        # ⚠️ 防呆: 宿主任务路由偶尔会把 schema 的**参数名**当值传进来
-        #    （实测日志 `没有找到游戏「input」喵` = game 收到了字符串 "input"）。
-        #    这时只要 input 原话在，就忽略坏的 game，继续按原话路由。
+        # 兼容 input 原话和旧面板 game+cmd；坏 game 参数回退到原话路由。
         if switch_to:
             # 已确认换游戏：不需要 route 当前输入，目标由 switch_to 指定。
             game_id, cmd = "", (input or "")
@@ -191,7 +182,8 @@ class NekoArcadePlugin(NekoPluginBase):
                 return Err(SdkError(
                     f"没有找到匹配的游戏喵，试试：{self.rt.registry.game_names()}"))
         result = await self.rt.brain.handle_action(
-            game_id, cmd, args, session
+            game_id, cmd, args, session,
+            source=source, call_id=call_id,
         )
         # 兜底：确保返回给宿主的 dict 一定带可读 summary（宿主按 llm_result_fields 提取）
         if isinstance(result, dict):
@@ -303,16 +295,14 @@ class NekoArcadePlugin(NekoPluginBase):
         self.rt.cfg_mgr.save(game, merged)
         return Ok({"game": game, "saved": True})
 
-    # ── LLM 配置(UI「全部游戏」下方, 学泰拉瑞亚猫娘方式) ──────
-    # 键名与 runtime._wire_llm 读取的 neko_arcade.llm_main_* 完全一致：
-    # 配置了 → 自建 LLM 客户端; 没配 → 模板兜底(对话由宿主按 summary 演绎)。
+    # LLM 配置：键名与 runtime._wire_llm 一致，未配置时走模板兜底。
 
     @plugin_entry(id="get_llm_config", name="获取LLM配置",
                   description="读取插件级 LLM 配置(猫娘对话用)。",
                   input_schema={"type": "object", "properties": {}},
                   metadata={"agent_hidden": True})
     async def entry_get_llm_config(self, **_) -> Any:
-        """读取主插件配置 data/config/main/config.json 的 llm 段。"""
+        """读取主插件配置 data/main/config.json 的 llm 段。"""
         cfg = self.rt.cfg_mgr.public_main_config() if self.rt else {}
         llm = cfg.get("llm", {}) if isinstance(cfg, dict) else {}
         help_sec = cfg.get("help", {}) if isinstance(cfg, dict) else {}
@@ -334,7 +324,7 @@ class NekoArcadePlugin(NekoPluginBase):
                   metadata={"agent_hidden": True})
     async def entry_save_llm_config(self, config: dict = None,
                                     help_width: Any = None, **_) -> Any:
-        """写入主插件配置 data/config/main/config.json 的 llm 段。"""
+        """写入主插件配置 data/main/config.json 的 llm 段。"""
         if not self.rt:
             return Err(SdkError("猫娘小游戏还没准备好"))
         cfg = dict(config or {})
@@ -352,13 +342,19 @@ class NekoArcadePlugin(NekoPluginBase):
         new_key = str(cfg.get("api_key", "") or "").strip()
         if new_key:
             llm["api_key"] = new_key
-        elif not cfg.get("clear_api_key") and current.get("api_key_enc"):
+        elif (
+            not cfg.get("clear_api_key")
+            and current.get("api_key_enc")
+            and self._same_llm_endpoint(current, llm)
+        ):
             llm["api_key_enc"] = current["api_key_enc"]
-        if cfg.get("max_calls_per_minute"):
-            try:
-                llm["max_calls_per_minute"] = int(cfg["max_calls_per_minute"])
-            except (TypeError, ValueError):
-                pass
+        if cfg.get("max_calls_per_minute") is not None:
+            llm["max_calls_per_minute"] = safe_int_config(
+                {"max_calls_per_minute": cfg["max_calls_per_minute"]},
+                "max_calls_per_minute",
+                15,
+                minimum=1,
+            )
         main_cfg["llm"] = llm
         hw = cfg.get("help_width")
         if hw not in (None, ""):
@@ -372,9 +368,19 @@ class NekoArcadePlugin(NekoPluginBase):
         self.rt.cfg_mgr.save_main_config(main_cfg)
         # 热更新 LLM 客户端
         self.rt._wire_llm()
-        self.logger.info("LLM 配置已保存到 data/config/main/config.json: provider=%s model=%s",
+        self.logger.info("LLM 配置已保存到 data/main/config.json: provider=%s model=%s",
                          llm.get("provider", ""), llm.get("model", ""))
         return Ok({"saved": True})
+
+    @staticmethod
+    def _same_llm_endpoint(current: dict, updated: dict) -> bool:
+        """只有 provider 与 base_url 都没变时才允许复用旧 Key。"""
+        def endpoint(cfg: dict) -> tuple[str, str]:
+            return (
+                str(cfg.get("provider", "") or "").strip().lower(),
+                str(cfg.get("base_url", "") or "").strip().rstrip("/").lower(),
+            )
+        return endpoint(current) == endpoint(updated)
 
     @plugin_entry(id="get_token_stats", name="Token使用统计",
                   description="统计本插件小游戏的 LLM token 消耗(插件自身 LLMProvider 统计)。",
@@ -483,6 +489,8 @@ class NekoArcadePlugin(NekoPluginBase):
             },
             "required": ["input"],
         },
+        # 让 SDK 把 host_reply 放进 _ctx，宿主重放时凭 call_id 判重。
+        reply_tail=True,
     )
     async def tool_play_game(
         self, input: str, switch_to: str = "",

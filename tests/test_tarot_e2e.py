@@ -65,9 +65,7 @@ def _make_game():
     game._help = HELP
     game._keywords = KWS
     game._emotion_templates = EMO
-    # 图片资源：优先用仓库里的 games/tarot/data/（开发环境）；**发布包里不含牌面**
-    # （251MB 已外置，首次运行从素材源下载）——干净 checkout 下这里就是空目录，
-    # 相关断言会自动降级为"优雅不出图"。见 _assets_ready()
+    # 牌面优先用仓库本地素材；发布包不含牌面，缺图时断言自动降级。
     game._local_scan_dir = str(ROOT / "games" / "tarot" / "data")
     return game, plugin
 
@@ -130,6 +128,17 @@ def test_tarot_divine():
         else:
             assert r.get("images") == [], r
             assert "素材下载失败" in r["message"], r
+
+    asyncio.run(run())
+
+
+def test_tarot_divine_with_empty_pool_returns_error(monkeypatch) -> None:
+    async def run():
+        game, _ = _make_game()
+        monkeypatch.setattr(game, "_card_pool", lambda _user_id: {})
+        r = await game.handle_action("user_1", "占卜")
+        assert r["outcome"] == "error"
+        assert "牌池" in r["message"]
 
     asyncio.run(run())
 

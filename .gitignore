@@ -31,3 +31,6 @@ games/tarot/data/
 # 运行时产物: 渲染出的卡片/帮助图缓存(旧宿主 markdown 图片通道落盘在这里)
 static/cards/
 cache/
+
+# 本地覆盖率报告
+coverage.json

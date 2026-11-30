@@ -165,6 +165,19 @@ def test_private_uploads_are_isolated_per_user() -> None:
     assert "私有" not in bridge.get_categories("bob")
 
 
+def test_user_category_named_users_is_visible() -> None:
+    """普通分类可以叫 users；只有宿主私有用户目录容器才应隐藏。"""
+    bridge = _bridge()
+    r = asyncio.run(bridge.upload_photo(
+        "alice", "group.png", data_bytes=PNG, category="users"
+    ))
+    assert r["ok"], r
+    assert "users" in bridge.get_categories("alice")
+    assert any(
+        item.get("category") == "users" for item in bridge.scan_images("alice")
+    )
+
+
 # ── 发图频率闸门(LLM 想发就发, 插件封顶) ────────────────
 class _Store:
     def __init__(self):

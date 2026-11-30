@@ -42,9 +42,7 @@ context = "dashboard"
 permissions = ["state:read", "action:call"]
 
 
-# 面板 guide 文档 = docs/ui/ 下的简版（面向普通用户/快速查阅）。
-# 完整开发者文档（docs/rules.md、docs/pitfalls.md、docs/ARCHITECTURE.md、
-# docs/development.md）保留在 GitHub 仓库，打包时排除（见 pyproject.toml）。
+# 面板 guide = docs/ui 简版；完整开发文档只在 GitHub 仓库。
 
 [[plugin.ui.guide]]
 id = "guide"

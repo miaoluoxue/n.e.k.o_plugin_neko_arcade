@@ -25,9 +25,7 @@ _CONTROL_KEYS = {"mood", "intensity"}
 _MAX_USER_TEXT = 240
 _MAX_SITUATION_TEXT = 500
 
-#: 事件键 → 心情(情绪弧由事件驱动, 游戏不用管)
-#: ⚠️ 这里必须用 **persona.EMOTION_POOL 的规范 id**(excitement/curiosity/proud/upset/sleepy),
-#: 写成 excited/curious 会被 Mood.trigger 静默忽略(心情永远不动, 提示词也取不到标签)。
+#: 事件键 → 心情；必须用 persona.EMOTION_POOL 的规范 id。
 MOOD_BY_EVENT: Dict[str, str] = {
     "highlight": "excitement", "win": "excitement", "caught_legendary": "excitement",
     "lowlight": "upset", "lose": "upset", "blocked": "upset", "captured": "upset",
@@ -182,8 +180,7 @@ class Companion:
         fresh = [v for v in variants if v not in self._recent]
         if fresh:
             return self._rng.choice(fresh)
-        # 全都刚说过(变体池只有一两条时很常见): 至少避开**上一句**,
-        # 避开不了就返回 "", 让调用方去 LLM/模板换一句。
+        # 全都刚说过时至少避开上一句，避不开就返回空让调用方换一句。
         last = self._recent[-1] if self._recent else ""
         older = [v for v in variants if v != last]
         return older[0] if older else ""

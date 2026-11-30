@@ -87,8 +87,7 @@ def test_compliant_games_have_templates_for_their_events(tmp_path) -> None:
         kinds = set()
         for py in (ROOT / "games" / game.id).rglob("*.py"):
             kinds |= set(re.findall(r'"kind"\s*:\s*"([a-z_0-9]+)"', py.read_text(encoding="utf-8")))
-        # 情感渲染器自带兜底的事实类型(不算冷场)
-        # 内部标记/结构化数据: 不驱动台词, 不算冷场
+        # 情感渲染器兜底的事实类型；内部标记不驱动台词。
         FALLBACK_OK = {"catch", "trash", "empty", "event", "win", "lose", "start", "stop",
                        "stats", "score", "hint", "spend", "coin", "balance",
                        "line_source", "none", "board", "timing", "tension", "mood",

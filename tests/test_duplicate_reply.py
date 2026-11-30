@@ -1,26 +1,19 @@
-"""重复回调守门测试（线上"双重回复"）。
-
-背景（2026-09-27 实机五子棋对局）:
-  用户「我下在J9吧」→ 插件落子成功并推送状态卡；
-  8 秒后宿主的 run 又**带着同一条旧输入**回调 play_game → 第二次落子被判非法
-  （"有子了喵"）→ 用户看到两份状态卡，LLM 也跟着说两遍 = 双重回复。
-
-守门规则（core/brain.py）:
-  同一条输入在上一次**没有推进状态**(illegal/unknown/idle/hint/error)之后
-  DUP_INPUT_WINDOW 秒内再次出现 → 判为宿主重复回调：不再执行、不再推送，
-  只回一条"这是重复回调、别复述"的 summary。
-  正常推进的输入（例如连点「抛竿」）不受影响。
-"""
+"""重复回调守门测试：同会话同游戏同输入在短窗口内只执行一次。"""
 from __future__ import annotations
 
 import asyncio
+import time
 
 from plugin.plugins.neko_arcade.core.brain import (
     DUP_INPUT_WINDOW,
     NO_PROGRESS_OUTCOMES,
     GameBrain,
 )
-from plugin.plugins.neko_arcade.core.session import SINGLE_SESSION, SessionKey
+from plugin.plugins.neko_arcade.core.session import (
+    SINGLE_SESSION,
+    SessionKey,
+    host_call_meta,
+)
 
 
 class _FakeMood:
@@ -79,12 +72,16 @@ class _RecorderGame:
     icon = "♟️"
     enabled = True
 
-    def __init__(self, outcome: str = "illegal"):
+    def __init__(self, outcome: str = "illegal", *, repeatable: bool = True,
+                 game_id: str = "boardgame", name: str = "棋类对弈"):
         self.outcome = outcome
+        self.repeatable = repeatable
+        self.id = game_id
+        self.name = name
         self.calls = []
 
     def get_keywords(self):
-        return ["五子棋"]
+        return [self.name]
 
     def get_emotion_templates(self):
         return {}
@@ -94,6 +91,9 @@ class _RecorderGame:
 
     def wants_card(self, outcome, facts):
         return False
+
+    def is_repeatable(self, outcome, cmd, args=None):
+        return self.repeatable
 
     async def on_milestone(self, outcome, facts, memory):
         pass
@@ -228,3 +228,131 @@ def test_same_input_for_different_channels_is_not_deduplicated():
         assert game.calls == ["我下在J9吧", "我下在J9吧"]
 
     asyncio.run(run())
+
+
+def test_progress_duplicate_from_another_source_is_ignored():
+    """任务评估 entry 与对话 LLM tool 同时送进同一句 → 只执行一次。"""
+    async def run():
+        game = _RecorderGame(outcome="done")
+        brain = _make_brain(game)
+
+        first = await brain.handle_action(
+            "boardgame", "抛竿", source="host_task")
+        second = await brain.handle_action(
+            "boardgame", "抛竿", source="llm_tool")
+
+        assert first.get("outcome") == "done"
+        assert second.get("duplicate") is True
+        assert second.get("duplicate_reason") == "cross_source"
+        assert game.calls == ["抛竿"], "双入口重复派发不得再执行一次"
+        assert len(brain.push.texts) == 1, "不得再推第二条"
+
+    asyncio.run(run())
+
+
+def test_progress_repeat_from_same_source_still_runs():
+    """同一入口连点「抛竿」是正常操作，不能被跨来源守门误伤。"""
+    async def run():
+        game = _RecorderGame(outcome="done")
+        brain = _make_brain(game)
+
+        await brain.handle_action("boardgame", "抛竿", source="llm_tool")
+        await brain.handle_action("boardgame", "抛竿", source="llm_tool")
+
+        assert game.calls == ["抛竿", "抛竿"]
+        assert len(brain.push.texts) == 2
+
+    asyncio.run(run())
+
+
+def test_same_host_call_id_replay_is_ignored():
+    """同一个 host call_id 被重放（即使上次成功推进）也只执行一次。"""
+    async def run():
+        game = _RecorderGame(outcome="done")
+        brain = _make_brain(game)
+
+        await brain.handle_action(
+            "boardgame", "抛竿", source="llm_tool", call_id="call-1")
+        second = await brain.handle_action(
+            "boardgame", "抛竿", source="llm_tool", call_id="call-1")
+
+        assert second.get("duplicate") is True
+        assert second.get("duplicate_reason") == "same_call"
+        assert game.calls == ["抛竿"]
+
+    asyncio.run(run())
+
+
+def test_session_start_replay_is_ignored():
+    """重复的开局指令在会话仍在进行时不再执行。"""
+    async def run():
+        game = _RecorderGame(outcome="done")
+        brain = _make_brain(game)
+        brain._recent_inputs = {
+            (SINGLE_SESSION, "boardgame", "下棋"): {
+                "ts": time.time(),
+                "outcome": "done",
+                "started": True,
+                "source": "direct",
+                "call_id": "",
+                "repeatable": True,
+            }
+        }
+
+        result = await brain.handle_action("boardgame", "下棋")
+
+        assert result.get("duplicate") is True
+        assert result.get("duplicate_reason") == "session_start"
+        assert game.calls == []
+
+    asyncio.run(run())
+
+
+def test_one_shot_tarot_duplicate_is_ignored():
+    """塔罗抽牌成功后再来同一条输入，不得再抽第二张。"""
+    async def run():
+        game = _RecorderGame(
+            outcome="tarot", repeatable=False,
+            game_id="tarot", name="塔罗牌",
+        )
+        brain = _make_brain(game, current="tarot")
+
+        first = await brain.handle_action("tarot", "塔罗牌")
+        second = await brain.handle_action("tarot", "塔罗牌")
+
+        assert first.get("outcome") == "tarot"
+        assert second.get("duplicate") is True
+        assert second.get("duplicate_reason") == "one_shot"
+        assert game.calls == ["塔罗牌"], "一次抽牌请求只能抽一张"
+        assert len(brain.push.texts) == 1
+
+    asyncio.run(run())
+
+
+def test_host_call_meta_distinguishes_entrypoints():
+    assert host_call_meta({}) == ("direct", "")
+    assert host_call_meta({"_ctx": {}}) == ("direct", "")
+    assert host_call_meta(
+        {"_ctx": {"host_reply": {"call_id": "c1"}}}
+    ) == ("llm_tool", "c1")
+    assert host_call_meta(
+        {"_ctx": {"host_reply": {"request_id": "r1"}}}
+    ) == ("llm_tool", "r1")
+    assert host_call_meta(
+        {"_ctx": {"run_id": "u1"}}
+    ) == ("host_ui", "u1")
+    assert host_call_meta(
+        {"_ctx": {"conversation_id": "conv",
+                  "latest_user_request": "塔罗牌"}}
+    ) == ("host_task", "")
+
+
+def test_tarot_marks_single_draw_and_spread_non_repeatable():
+    """塔罗的抽牌/牌阵是一次性动作；换主题仍可重复。"""
+    from plugin.plugins.neko_arcade.games.tarot.game import TarotGame
+
+    game = object.__new__(TarotGame)
+    assert game.is_repeatable("tarot", "塔罗牌") is False
+    assert game.is_repeatable("divine", "占卜") is False
+    assert game.is_repeatable("theme", "塔罗主题 bili") is True
+    assert game.is_repeatable("help", "塔罗牌帮助") is True

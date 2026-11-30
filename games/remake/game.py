@@ -109,8 +109,7 @@ class RemakeGame(GameAdapter):
         cmd = (cmd or "").strip().lstrip("#").strip()
         save = await self._load(user_id)
 
-        # 状态机续接优先: 选天赋/分属性阶段, 处理数字/随机/确认词
-        # (必须先于 _RULES, 否则「随机人生」等词会在多轮中走错分支)
+        # 状态机续接优先于 _RULES，处理选天赋/分属性阶段的数字与确认词。
         if save.get("state") in ("talent", "prop"):
             r = await self._handle_state(user_id, cmd, save)
             if r is not None:
@@ -383,8 +382,7 @@ class RemakeGame(GameAdapter):
         text = (f"这一世结束了喵~ 享年 {age} 岁, 总评 {sum_val}({summary.SUM.judge})\n"
                 + str(summary))
 
-        # 渲染人生总结图(游戏负责生成数据, brain 负责推送)
-        # 「游戏适配插件」: 返回 images 数据, 不直接 push
+        # 人生总结图：游戏只返回 images 数据，brain 负责推送。
         img_bytes = await self._render_life(talents, init_prop, results, summary)
         images = []
         if img_bytes:

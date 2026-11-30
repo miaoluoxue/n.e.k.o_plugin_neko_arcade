@@ -22,8 +22,7 @@ from ....core.user_cache import UserValueCache
 SPIRIT_STONE_PER_10MIN = 50
 # 药田生长周期(秒)
 HERB_GROW_SECONDS = 300
-# 经验灌注比率：1 exp → 多少灵石(平衡: 过高会让"修炼→贡献"成为最佳灵石来源,
-# 碾压打劫/秘境/签到/任务; 调低后只作"溢出修为换灵石"的温和通道)
+# 经验灌注比率：1 exp → 多少灵石，调低后只作溢出修为的温和通道。
 EXP_TO_STONE_RATIO = 2
 # 宗门仓库容量上限(第二背包)
 STORE_CAPACITY = 50

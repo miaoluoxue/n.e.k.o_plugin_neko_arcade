@@ -289,8 +289,7 @@ def search_move(pos: Position, color: str, level: int = 2,
     depth = 2 if level == 2 else 3
     foe = BLACK if color == RED else RED
     budget = [node_cap]
-    # ⚠️ 光靠节点数不够: 局面复杂时 3 层能跑到几秒(实测 2.7s), 会卡住插件的
-    #    每一次落子。这里加硬时限, 超时就用手上最好的着法回退。
+    # 光靠节点数不够：复杂局面 3 层可能跑 2.7s，这里加硬时限。
     deadline = time.monotonic() + (1.0 if level >= 3 else 0.5)
 
     def negamax(p: Position, side: str, d: int, alpha: int, beta: int) -> int:

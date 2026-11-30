@@ -25,15 +25,9 @@ class Pokemon:
         self.SPD = 10  # 速度
         self.id = uuid.uuid1()
         self.lv = 1
-        # bashlv: 基础等级
-        # 指明上面的数据是什么等级的
-        # 因为每升1级，三维都会+10%，lv是5 baselv是1 实际战斗攻击力就是20*1.1^(lv-baselv)
-        # baselv可以方便填表，不一定要填1级的数据
-        # 基础等级是隐藏的，暂时没有修改隐藏等级的词条
+        # baselv：填表用的基础等级，属性按等级差成长。
         self.baselv = 1
-        # fakebaselv: 虽然baselv是5但是成长类还是会从fakebaselv开始计算，方便填表用
-        # baselv:影响基础成长
-        # fakebaselv:影响成长技能
+        # fakebaselv：成长类技能的计算起点，方便填表。
         self.fakebaselv = 1
         # 这两个外部不需要赋值
         self.CRIT = 0  # 暴击率
@@ -296,8 +290,7 @@ class Pokemon:
                                                       DamageType.POISON)
                     self.msg_manager.send_msg(pack3)
 
-                # 毒buff会直接挂载在敌人身上（无源伤害），taken_damage_pack包的enemy参数会被设为空
-                # 哪怕我方有无法造成伤害的debuff，毒也能正常工作
+                # 毒直接挂在敌人身上（无源伤害），enemy 参数为空。
                 self.msg_manager.register(new_buff(self, Trigger.TURN_END).owner(enemy).name("【中毒】").
                                           tag(BuffTag.POISON_DEBUFF).handler(_).time(2))
 
@@ -705,13 +698,6 @@ class Pokemon:
             .handler(lambda pack: pack.change_csd(func)))
 
 
-#
-# def check_id(name):
-#     def _(pack: MsgPack):
-#         return pack.check_name(name)
-#
-#     return _
-
 def is_self():
     def _(pack: MsgPack):
         return pack.is_our_owner()
@@ -732,13 +718,6 @@ def is_enemy_taken(self):
 
     return _
 
-
-# 旧写法已废弃
-# def is_enemy2(): # 这个方法只能用于攻击 获取自身数据（如攻击力时）没有敌人对象用不了
-#     def _(pack: MsgPack):
-#         return pack.is_enemy_owner()
-#
-#     return _
 
 def is_pokemon(p: Pokemon):
     def _(pack: MsgPack):

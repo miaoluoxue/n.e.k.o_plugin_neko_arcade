@@ -466,8 +466,7 @@ def cat_move(state: Dict[str, Any], level: int = 2, rng: Any = None) -> Optional
     return _engine_cat_move(_board_of(state), level, rng)
 
 
-#: 引擎的 board_block 收 Board 对象; 协议层要收 state 字典 —— 同名会互相盖,
-#: 先存别名, 再定义协议版(出图时踩过 'dict' object has no attribute 'size')
+#: 引擎 board_block 收 Board，协议层收 state dict，同名会互相覆盖。
 _engine_board_block = board_block
 
 

@@ -51,6 +51,7 @@ class SoupBubbleGame(GameAdapter):
 
     #: 揭晓汤底 = 这碗汤喝完了 → 结束会话（猜错/提问/提醒都还是这一局）。
     end_session_outcomes = ("reveal", "big_win")
+    tick_split = True
 
     # ── 指令路由 ──────────────────────────
 
@@ -236,10 +237,11 @@ class SoupBubbleGame(GameAdapter):
 
     # ── 每秒钩子：不活跃提醒 / 超时揭晓 ─────
 
-    async def on_tick(self, user_id: str) -> None:
+    async def on_tick_state(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """锁内阶段：只处理超时/提醒状态，不调用 LLM。"""
         sess = await self._load_session(user_id)
         if sess.get("state") != "playing":
-            return
+            return None
         now = time.time()
         last = float(sess.get("last_activity_at") or sess.get("started_at") or now)
         game_timeout = float(self._cfg("game_timeout", 600))
@@ -247,11 +249,28 @@ class SoupBubbleGame(GameAdapter):
         if now - last >= game_timeout:
             sess["state"] = "ended"
             await self._save_session(user_id, sess)
-            return await self._reveal_line(sess)      # 推送交本体(brain.tick)
+            return {"tick_action": "reveal", "session": sess}
         if not sess.get("nudged") and now - last >= nudge_after:
             sess["nudged"] = True
             await self._save_session(user_id, sess)
-            return await self._nudge_line(sess)       # 同上
+            return {"tick_action": "nudge", "session": sess}
+        return None
+
+    async def on_tick_narrate(self, user_id: str, payload: Any) -> Optional[str]:
+        """锁外阶段：根据状态结果生成揭晓或提醒台词。"""
+        data = payload or {}
+        sess = data.get("session") or {}
+        if data.get("tick_action") == "reveal":
+            return await self._reveal_line(sess)
+        if data.get("tick_action") == "nudge":
+            return await self._nudge_line(sess)
+        return None
+
+    async def on_tick(self, user_id: str) -> None:
+        """兼容直接调用：拆成锁内状态与锁外台词两段。"""
+        payload = await self.on_tick_state(user_id)
+        if payload is not None:
+            return await self.on_tick_narrate(user_id, payload)
 
     # ── LLM 桥接 ─────────────────────────
 

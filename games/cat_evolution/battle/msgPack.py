@@ -8,8 +8,7 @@ if TYPE_CHECKING:
     from .pokemon import Pokemon
 
 
-# 一坨getter和setter 用来保证不会写错变量名
-# 虽然写的很挫但是py没有lombok只能这样了
+# getter/setter 集中在这里，避免写错变量名。
 class MsgPack:
     def __init__(self) -> None:
         self.data = {}  # 数据
@@ -146,9 +145,6 @@ class MsgPack:
     def get_enemy(self):
         return self.data["enemy"]
 
-    # def is_enemy_owner(self) -> bool:
-    #     return self.data["enemy"] == self.data["buff_owner"]
-
     # buff名字（debug用）
     def buff_name(self, buff_name: str):
         self.data["buff_name"] = buff_name
@@ -282,9 +278,6 @@ class MsgPack:
         return MsgPack.builder().trigger_type(Trigger.TURN_START).turn_count(num)
 
 
-    # @staticmethod
-    # def be_atk_pack():
-    #     return MsgPack.builder().trigger_type(Trigger.BE_ATTACK)
 
     @staticmethod
     def damage_pack(our, enemy, num, type: DamageType = DamageType.NORMAL):

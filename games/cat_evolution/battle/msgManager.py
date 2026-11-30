@@ -30,9 +30,7 @@ class MsgManager:
             if pack.check_trigger(Trigger.ACTIVE):
                 if not pack.get_allow():
                     return  # 一个事件一旦被禁止，便无法再被禁止。如果攻击换成了毒，就无法再被换成其他的
-            # 打断机制：一个已经附加的buff可能会因为其他buff无法执行（例如毒液攻击会取代普通攻击，这使得普通攻击无法执行）
-            # 也就是简化的扭曲机制，把普攻扭曲成了毒液攻击，但是没法做到非常细节的扭曲。
-            # 目前只有攻击会被打断，如果每个buff都需要判断是否打断，游戏速度会变慢很多
+            # 简化打断：只处理攻击被其他 buff 取代的情况，避免全局判定拖慢速度。
             if pack.check_trigger(Trigger.ACTIVE) or (not pack.check_trigger(Trigger.ATTACK) and
                                                       not pack.check_trigger(Trigger.DEAL_DAMAGE) and
                                                       not pack.check_trigger(Trigger.TURN_START)):  # 目前只有这3种事件需要active
@@ -52,12 +50,6 @@ class MsgManager:
                 self.send_msg(_pack)
                 if _pack.get_allow():
                     buff.handle(p)
-                # else:
-                #     self.logger.log(f"{buff}被阻止了")
-
-        # if pack.check_trigger(Trigger.TAKEN_DAMAGE):
-        #     self.logger.log(f"{pack.get_our()}atk")
-
         trigger = pack.data["trigger_type"]
         if trigger not in self.buffs:
             return
@@ -93,8 +85,7 @@ class MsgManager:
         return Stream(self.buffs).flat_map(lambda k: Stream(self.buffs[k]))
 
     def add_death_watcher(self):
-        # 添加死亡监控
-        # 在每次受伤后都进行死亡检测
+        # 添加死亡监控：每次受伤后检测死亡。
         def check_death(pack: MsgPack):
             if pack.get_our().hp <= 0:
                 self.force_end = True
@@ -103,5 +94,3 @@ class MsgManager:
         self.register(new_buff(self, Trigger.TAKEN_DAMAGE).name("死亡检测").handler(check_death)
                       .priority(BuffPriority.ABS_FINAL))
 
-    # def add_hook(self, checker, ):
-    #     self.hooks.append(checker)

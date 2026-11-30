@@ -102,9 +102,7 @@ class ImageRenderer:
     def _check_pil() -> bool:
         return importlib.util.find_spec("PIL") is not None
 
-    # ══════════════════════════════════════════
     # 猫娘表情头像
-    # ══════════════════════════════════════════
 
     def render_neko_avatar(self, mood: str = "calm", size: int = 128) -> Optional[bytes]:
         """绘制一只带表情的猫娘头像（PNG 字节）。"""
@@ -203,9 +201,7 @@ class ImageRenderer:
         d.text((x + r * 0.9, y - r * 0.7), "z", fill=(170, 160, 180))
         d.text((x + r * 1.7, y - r * 1.4), "z", fill=(190, 180, 200))
 
-    # ══════════════════════════════════════════
     # 结果卡片（带猫娘表情）
-    # ══════════════════════════════════════════
 
     async def render_card(self, game_name: str, title: str,
                           lines: List[Tuple[str, str]],
@@ -369,9 +365,7 @@ class ImageRenderer:
             base.putpixel((0, y), c)
         return base.resize((w, h))
 
-    # ══════════════════════════════════════════
-    # HTML → PNG（Playwright，复用 N.E.K.O 内置 Chromium）
-    # ══════════════════════════════════════════
+    # HTML → PNG（Playwright，复用宿主内置 Chromium）
 
     HELP_HTML_CSS = """
     * { margin:0; padding:0; box-sizing:border-box; }
@@ -462,9 +456,7 @@ class ImageRenderer:
             if css:
                 html = f"<style>{css}</style>{html}"
             async with async_playwright() as p:
-                # ① 宿主原生: 不指定 executable_path, 让宿主自己的 Playwright
-                #    按 PLAYWRIGHT_BROWSERS_PATH(Launcher 冻结时注入)找浏览器
-                # ② 宿主查找函数/自带目录/系统兜底给出的显式路径
+                # 宿主原生查找优先，其次用显式浏览器路径。
                 browser = None
                 errors: List[str] = []
                 for kwargs in self._launch_kwargs_chain():

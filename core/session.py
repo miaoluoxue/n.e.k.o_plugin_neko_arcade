@@ -73,6 +73,33 @@ def coerce_session_key(value: SessionLike) -> SessionKey:
     return SINGLE_SESSION
 
 
+def host_call_meta(
+    context: Optional[Mapping[str, Any]] = None,
+) -> Tuple[str, str]:
+    """返回宿主回调的 (来源, call_id)，用于识别同一轮被重复派发。"""
+    raw = dict(context or {})
+    nested = raw.get("_ctx")
+    if isinstance(nested, Mapping):
+        raw = dict(nested)
+
+    host_reply = raw.get("host_reply")
+    if isinstance(host_reply, Mapping):
+        reply = dict(host_reply)
+        call_id = str(
+            reply.get("call_id") or reply.get("request_id") or ""
+        ).strip()
+        return "llm_tool", call_id
+
+    run_id = str(raw.get("run_id") or "").strip()
+    if run_id:
+        return "host_ui", run_id
+
+    if raw.get("latest_user_request") or raw.get("conversation_id"):
+        return "host_task", ""
+
+    return "direct", ""
+
+
 def resolve_session_key(
     context: Optional[Mapping[str, Any]] = None,
     *,

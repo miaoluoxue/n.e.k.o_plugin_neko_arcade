@@ -34,9 +34,6 @@ class Buff:
     def __str__(self) -> str:
         return f"【{self._owner}_{self._name}_{self.trigger}】"
 
-    # def default_checker(self, pack):
-    #     return True
-
     def name(self, name: str) -> "Buff":
         self._name = name
         return self

@@ -23,6 +23,8 @@ class GameAdapter(abc.ABC):
     description: str = ""
     version: str = "0.1.0"
     icon: str = "🎮"
+    #: True 时锁内只改存档，台词在锁外生成，避免慢速 LLM 阻塞操作。
+    tick_split: bool = False
 
     def __init__(self, plugin: Any) -> None:
         self.plugin = plugin
@@ -142,15 +144,7 @@ class GameAdapter(abc.ABC):
                                               data_bytes=data_bytes,
                                               category=category)
 
-    # ── 输出契约(游戏适配插件) ─────────────
-    #
-    # 游戏 handle_action 只返回结构化结果, 不参与任何推送:
-    #   return {"facts": [...], "outcome": "win", "message": "结算文本",
-    #           "images": [{"text": "配文", "bytes": img_bytes, "mime": "image/png"}]}
-    # brain 统一负责: 推 message、推 images、渲染高光卡片、生成 summary。
-    #
-    # 以下 push_* 方法已废弃(仅兼容历史游戏/on_tick 后台提醒使用):
-    # 新游戏 handle_action 内不得调用, 应返回 images 数据交给 brain 推送。
+    # 输出契约：游戏只返回结构化结果，推送和 summary 统一由 brain 负责。
 
     @staticmethod
     def build_image(text: str = "", image_bytes: bytes = b"",
@@ -202,11 +196,7 @@ class GameAdapter(abc.ABC):
             return await self._img.render_help(game_name, commands, footer)
         return None
 
-    # ── 渲染桥接(插件主体通用能力: 游戏只给数据) ─────
-    #
-    # 「游戏适配插件」的核心约定: 图片渲染(帮助图/面板图/结果卡)全部由插件主体
-    # 负责——官方 UI Kit 视觉、主题、版式块、宿主浏览器都在插件侧。
-    # 游戏**不要**写 HTML/CSS, 也不要自己调 PIL/浏览器, 只调用下面的接口传数据。
+    # 渲染桥接：游戏只传数据，HTML/CSS/主题/浏览器都由插件主体负责。
 
     async def render_help(self, topic: str = "") -> List[bytes]:
         """渲染本游戏的帮助图(支持功能主题, 如「纳戒」「战斗」)。
@@ -312,6 +302,12 @@ class GameAdapter(abc.ABC):
     async def on_tick(self, user_id: str) -> None:
         """由大脑每秒 tick 调用（可选覆写，用于超时/不活跃检测等）。"""
 
+    async def on_tick_state(self, user_id: str) -> Any:
+        """锁内 tick 阶段：只允许读档、判定阈值和保存状态。"""
+
+    async def on_tick_narrate(self, user_id: str, payload: Any) -> Any:
+        """锁外 tick 阶段：根据 on_tick_state 的结果生成台词或调用 LLM。"""
+
     # ── 核心接口（必须实现） ─────────────────
 
     @abc.abstractmethod
@@ -377,10 +373,12 @@ class GameAdapter(abc.ABC):
         """高亮事件是否要生成卡片。默认有 facts 时生成。"""
         return bool(facts)
 
-    #: 一局结束就当"游戏结束"处理 —— 命中这些 outcome 时本体自动结束该用户的
-    #: 游戏会话(踩过的坑: 下棋认输后还赖在游戏模式里, 用户得自己说"结束")。
-    #: 留空 = 一直陪着玩(钓鱼 / 修仙 / 人生重开 / 喵图相册这类长期玩法)。
-    #: 注意只放**整局结束**的 outcome; 中盘事件(悔棋/将军/提示)不要放。
+    def is_repeatable(self, outcome: str, cmd: str,
+                      args: Optional[Dict[str, Any]] = None) -> bool:
+        """同一输入短时间内再次出现是否算新操作；默认 True。"""
+        return True
+
+    #: 命中这些 outcome 时自动结束会话；只放整局结束事件，留空表示长期玩法。
     end_session_outcomes: Tuple[str, ...] = ()
 
     # ── 状态（可选覆写） ─────────────────────

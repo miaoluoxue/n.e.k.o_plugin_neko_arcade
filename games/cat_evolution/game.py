@@ -245,8 +245,7 @@ class CatEvolutionGame(GameAdapter):
         save["explores"] += 1
         await self._save(user_id, save)
         neko = self._pick_emotion("encounter", enemy=enemy["name"], map=map_name)
-        # 遭遇提示传给 _do_battle, 由战斗结果一起返回 message(brain 统一推)
-        # 「游戏适配插件」: 游戏不直接 push, 只返回结构化结果
+        # 遭遇提示交给战斗结果一起返回，游戏不直接 push。
         return await self._do_battle(user_id, save, enemy, map_name,
                                      intro=f"{neko}\n⚔️ 遭遇 {enemy['name']} (Lv.{picked.get('lv', 1)})!")
 

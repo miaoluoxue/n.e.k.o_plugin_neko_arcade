@@ -33,8 +33,7 @@ class XiuxianGrowthMixin:
             f"猫娘 {self.neko.name} 也在你身边喵～\n"
             f"试试「修炼」「突破」「修仙签到」吧!"
         )
-        # 渲染角色卡(游戏负责生成数据, brain 负责推送)
-        # 「游戏适配插件」: 返回 images 数据, 不直接 push
+        # 角色卡：游戏只返回 images 数据，brain 负责推送。
         images = []
         try:
             lines = [

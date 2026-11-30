@@ -341,15 +341,16 @@ class _RuntimeStore:
 
 
 class _RuntimePlugin:
-    def __init__(self, data_dir) -> None:
+    def __init__(self, data_dir, payload=None) -> None:
         self.plugin_dir = str(data_dir)
         self.store = _RuntimeStore()
         self.config = SimpleNamespace(dump=self._dump)
+        self._payload = payload
         self.registered = []
         self.unregistered = []
 
     async def _dump(self):
-        return {
+        return self._payload or {
             "neko_arcade": {
                 "llm_timeout": 4,
                 "llm_main_provider": "mock",
@@ -392,7 +393,7 @@ class _RuntimeBrain:
     async def tick(self):
         self.ticks += 1
 
-    async def handle_action(self, game_id, cmd, args, user_id):
+    async def handle_action(self, game_id, cmd, args, user_id, *, source="", call_id=""):
         return {"game_id": game_id, "cmd": cmd, "args": args, "user_id": user_id}
 
 
@@ -445,6 +446,36 @@ def test_runtime_start_wire_services_dispatch_and_shutdown(tmp_path, monkeypatch
 
         runtime.brain = None
         assert await runtime.dispatch("fishing", "钓鱼", None, "u") == {"message": "大脑还没准备好喵"}
+
+    asyncio.run(run())
+
+
+def test_runtime_sanitizes_invalid_llm_limits_before_startup(tmp_path, monkeypatch) -> None:
+    async def run():
+        import plugin.plugins.neko_arcade.adapters.asset_store as asset_store
+
+        monkeypatch.setattr(runtime_module, "GameBrain", _RuntimeBrain)
+        monkeypatch.setattr(
+            asset_store,
+            "build_store_from_cfg",
+            lambda *_args, **_kwargs: None,
+        )
+        plugin = _RuntimePlugin(tmp_path, payload={
+            "neko_arcade": {
+                "llm_timeout": "not-a-number",
+                "llm_max_calls_per_minute": "many",
+            }
+        })
+        runtime = ArcadeRuntime(plugin)
+
+        async def discover():
+            return 0
+
+        monkeypatch.setattr(runtime.registry, "discover", discover)
+        await runtime.start()
+        assert runtime.llm._call_timeout == 30.0
+        assert runtime.llm._throttle.max_calls == 15
+        await runtime.shutdown()
 
     asyncio.run(run())
 

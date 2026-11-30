@@ -174,13 +174,11 @@ class FishingGame(GameAdapter):
         args = args or {}
         c = (cmd or "").strip()
 
-        # 用「包含」而非「开头」匹配，自然说法（“看看我的鱼缸”“我想钓鱼”）
-        # 也能命中，避免被判成 unknown 反复触发邀请。
+        # 用「包含」匹配自然说法，避免被判成 unknown 反复触发邀请。
         if "钓鱼" in c:
             n = self._parse_int(c, args.get("amount", 1))
             return await self._do_fishing(user_id, min(n, int(self._cfg("max_cast_per_command", 10))))
-        # 买/卖分流：含「买」→ 购买；「售鱼/卖鱼」→ 卖；裸「鱼市」→ 市场商品列表。
-        # 之前「鱼市」被一律当卖鱼，导致「鱼市买鱼饵」无法购买、裸「鱼市」也看不到商品。
+        # 买/卖分流：含「买」→购买，「售鱼/卖鱼」→卖，裸「鱼市」→商品列表。
         if any(k in c for k in ("买", "购买", "购")):
             # 先剥「买」再剥地点词，避免「鱼市买鱼饵」被「鱼市」截成「买鱼饵」
             name = self._strip_kw(c, "购买", "买", "购")
@@ -307,9 +305,7 @@ class FishingGame(GameAdapter):
         data_pool = _load_fishdata()
         rate = float(self._cfg("base_catch_rate", 0.2)) + rod.get("catchRateBonus", 0) + bait.get("catchRateBonus", 0)
         if random.random() > rate:
-            # 空竿保护: 鱼竿的 failProtection 以前是**死配置**(「稳钓重竿」写着
-            # 0.16 保护却一点用没有，比新手竿还差)。空竿保护命中时，这一竿既不
-            # 掉垃圾也不触发倒霉事件，就是干干净净什么都没咬钩。
+            # 空竿保护命中时，这一竿不掉垃圾也不触发倒霉事件。
             protect = float(rod.get("failProtection", 0) or 0)
             if random.random() < protect:
                 return {"kind": "empty"}

@@ -39,9 +39,7 @@ if not _installed:
     _games_pkg.__path__ = [str(ROOT / "games")]
     sys.modules["plugin.plugins.neko_arcade.games"] = _games_pkg
 
-    # 插件入口 ``__init__.py`` 在真实宿主里依赖 SDK。独立跑单元测试时提供
-    # 与宿主 ``Ok`` / ``Err`` 契约一致的最小替身，避免把宿主源码复制进仓库；
-    # CI 已挂载真实 SDK 时不会走到这里。
+    # 独立跑测试时提供最小 SDK 替身；CI 挂载真实 SDK 时不走这里。
     _sdk_pkg = types.ModuleType("plugin.sdk")
     _sdk_pkg.__path__ = []
 

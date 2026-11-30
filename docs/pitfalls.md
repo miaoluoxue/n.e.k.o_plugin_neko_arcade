@@ -98,11 +98,14 @@ LLM 复述一遍；更糟的是那一轮 run 会**带着同一条旧输入**回�
 
 即便推送都是 blind，宿主 run 仍可能拿旧输入再调一次工具。守门规则：
 
-> 同一条输入在上一次**没有推进状态**（`illegal/unknown/idle/hint/error`）之后
-> `DUP_INPUT_WINDOW`(15s) 内再次出现 → 判为重复回调：**不再执行、不再推送**，
-> 只回一条「这是重复回调、别复述」的 summary。
+> 同一会话 + 同一游戏 + 同一输入的短窗口内，命中任一条件即判重复：
+> 同一个 host `call_id` 重放、来源不同（任务评估 entry / LLM tool / 面板 /
+> hosted UI）、上次没有推进状态、上次这条输入开启了会话、或上次 outcome 被
+> 游戏标记为不可重复（`GameAdapter.is_repeatable=False`，如塔罗抽牌）。
+> 重复回调**不再执行、不再推送**，并以 `meta.agent.delivery="silent"` 交付，
+> 不再触发宿主第二轮播报。
 
-只对"没推进"的结果生效，所以连点「抛竿」这类正常重复输入照常执行。
+同一来源、可重复的推进型输入（连点「抛竿」/连续落子）照常执行。
 回归测试：`tests/test_duplicate_reply.py`。
 
 ---

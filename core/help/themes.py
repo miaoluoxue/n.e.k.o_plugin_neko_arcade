@@ -89,9 +89,7 @@ def icon_glyph(name: str, override: Optional[Dict[str, str]] = None) -> str:
 class AssetResolver:
     """把插件素材解析成可内联的 data URI(带缓存与降采样)。"""
 
-    #: 素材在"外部素材库"里的 id —— 包体里不再带图片，首次运行时按这些 id
-    #: 从素材源(Gitee 主源/GitHub 兜底)下载补齐到缓存；本地已有则直接用本地。
-    #: 见 adapters/asset_store.py 与 core/help/renderer.py::_prepare_assets()
+    #: 素材在外部素材库里的 id，首次运行按需下载，本地已有则直接用。
     ASSET_IDS: Dict[str, str] = {
         "avatar": "ui/icon.webp",           # 猫娘图标 → 头像
         "bg": "ui/media/yui竖.webp",         # 整页背景
@@ -111,8 +109,7 @@ class AssetResolver:
         self.code_dir = code_dir or ""
         self.cache_dir = cache_dir or ""
         self._memo: Dict[str, str] = {}
-        #: 由 renderer 解析后注入的"素材已就位路径"（优先于 code_dir 里的相对路径）。
-        #: 正常来自 AssetStore：本地有就用本地，没有就首次运行从 Gitee 下载到缓存。
+        #: renderer 注入的素材路径，优先于 code_dir 相对路径。
         self._paths: Dict[str, str] = {}
         if self.cache_dir:
             try:

@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional
 
 from ..adapters import ImageRenderer, LLMProvider, PhotoBridge, PushSender, TTSClient
 from .brain import GameBrain
+from .brain_config import safe_float_config, safe_int_config
 from .config_manager import ConfigManager, resolve_data_dir_info
 from .help import HelpRenderer, RenderBridge
 from .registry import GameRegistry
@@ -39,8 +40,7 @@ class ArcadeRuntime:
         self.tts = TTSClient(plugin)
         # 发图桥接: 插件主体通用发图能力, 注入所有游戏(游戏 self.send_photo 走桥接)
         self.photo = PhotoBridge(plugin, push=self.push, img=self.img)
-        # 渲染桥接: 插件主体统一的图片渲染能力(帮助图/面板图/结果卡)。
-        # 「游戏适配插件」——游戏只给数据, HTML/CSS/主题/浏览器全在插件侧。
+        # 渲染桥接：游戏只给数据，HTML/CSS/主题/浏览器都在插件侧。
         self.render_bridge = RenderBridge(
             renderer=HelpRenderer(self.img, self._code_dir(), self._help_cache_dir(),
                                   config_manager=self.cfg_mgr),
@@ -78,9 +78,14 @@ class ArcadeRuntime:
             self.cfg = cfg.get("neko_arcade", cfg)
         else:
             self.cfg = {}
-        llm_timeout = self.cfg.get("llm_timeout", 30)
+        llm_timeout = safe_float_config(
+            self.cfg, "llm_timeout", 30.0, minimum=1.0
+        )
+        max_calls = safe_int_config(
+            self.cfg, "llm_max_calls_per_minute", 15, minimum=1
+        )
         self.llm = LLMProvider(
-            self.cfg.get("llm_max_calls_per_minute", 15),
+            max_calls,
             call_timeout=llm_timeout,
         )
         # token 统计落盘: 写插件自身 store(键 game_user_data:llm_stats), 供 UI 查询
@@ -107,12 +112,7 @@ class ArcadeRuntime:
         self.registry._tts = self.tts
         self.registry._llm = self.llm
         self.registry._photo = self.photo
-        # 外部素材库：塔罗牌面等大素材不进包 → 首次运行后台拉一次，之后走本地缓存。
-        # 配置: asset_base_url(主源) / asset_mirrors(备源) / asset_auto_download /
-        #       asset_prefetch / asset_cache_mb
-        # 注意：这里**必须用相对导入**（插件以 plugin.plugins.neko_arcade 挂载，
-        # 绝对导入 `adapters.*` 只在宿主 sys.path 恰好含插件目录时才成立），
-        # 且素材库不可用不能拖垮启动（退化为无外置素材，走包内/占位图）。
+        # 外部素材库：大素材首次运行后台拉取，必须用相对导入，失败不影响启动。
         try:
             from ..adapters.asset_store import build_store_from_cfg
             self.assets = build_store_from_cfg(
@@ -123,8 +123,7 @@ class ArcadeRuntime:
             log.warning("外部素材库初始化失败，降级为仅本地素材: %s", exc)
             self.assets = None
         self.registry._assets = self.assets
-        # 默认按需下载：只有当前游戏真正取某张图时才联网，避免首次启动
-        # 无差别拉取整套塔罗牌面。需要离线的用户可显式开启 asset_prefetch。
+        # 默认按需下载：只有真正取图时才联网；离线可开 asset_prefetch。
         if self.assets is not None and self.cfg.get("asset_prefetch", False):
             self.assets.start_prefetch()
         count = await self.registry.discover()
@@ -187,8 +186,7 @@ class ArcadeRuntime:
         except Exception as exc:
             log.error("动态注册 send_photo 工具失败: %s", exc)
 
-    # 弱指令(无关键词、无会话时的「接着玩」意图) → 路由到最近玩过的游戏
-    # 只收明确的"接着玩"意图词, 避免「又」「想玩」「换个」等宽泛词误伤闲聊
+    # 弱指令路由到最近游戏；只收明确的「接着玩」，避免误伤闲聊。
     _WEAK_PLAY_HINTS = (
         "再来一局", "再玩一局", "继续玩", "继续刚才的游戏", "接着玩",
         "再玩一次", "还想玩", "玩点什么", "随便玩", "来一局", "来一把", "开一局",
@@ -372,10 +370,7 @@ class ArcadeRuntime:
             self.llm.set_client(provider, model, api_key, base_url)
             log.info("已配置 LLM: %s/%s (所有游戏走此接口)", provider, model)
             return
-        # 宿主不提供「插件直调 LLM」的 API(官方插件从不直接调宿主 LLM——
-        # 它们靠 @llm_tool / @plugin_entry 返回 summary 让宿主演绎, 本插件同样
-        # 通过 entry 的 llm_result_fields=["summary"] 通道实现)。未配置自建 LLM
-        # 时情感渲染降级到预制模板, 不影响对话(猫娘自然回应由宿主 LLM 按 summary 生成)。
+        # 未配置自建 LLM 时情感渲染走模板，对话由宿主按 summary 演绎。
         log.info("未配置自建 LLM, 情感渲染用模板兜底(对话由宿主按 summary 演绎)")
 
     @staticmethod
@@ -441,7 +436,11 @@ class ArcadeRuntime:
                 await asyncio.sleep(min(60, 2 ** min(fails, 6)))
 
     async def dispatch(self, game_id: str, cmd: str, args: Optional[Dict],
-                       user_id: str) -> Dict[str, Any]:
+                       user_id: str, *, source: str = "",
+                       call_id: str = "") -> Dict[str, Any]:
         if not self.brain:
             return {"message": "大脑还没准备好喵"}
-        return await self.brain.handle_action(game_id, cmd, args, user_id)
+        return await self.brain.handle_action(
+            game_id, cmd, args, user_id,
+            source=source, call_id=call_id,
+        )

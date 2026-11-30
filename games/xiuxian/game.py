@@ -208,8 +208,7 @@ class XiuxianGame(
         handler = getattr(self, f"_h_{handler_name}", None)
         if not handler:
             return {"message": "该功能尚未实现喵", "outcome": "error"}
-        # 除创建角色外，所有玩法都必须基于真实玩家存档运行。集中拦截可避免
-        # 漏掉某个 handler 时把未开局的空对象写回持久层。
+        # 除创建角色外，所有玩法都必须基于真实玩家存档运行。
         if handler_name != "start":
             save = await self._load(user_id)
             if not save.created_at:

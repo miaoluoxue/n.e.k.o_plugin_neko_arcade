@@ -76,8 +76,7 @@ def test_text_with_image_inlines_original_bytes_first():
         assert len(sender.plugin.pushed) == 1
         msg = sender.plugin.pushed[0]
         assert msg["visibility"] == ["chat"]
-        # ⚠️ 必须是 blind（宿主侧 silent）："read" 会把推送注入模型上下文并多起
-        # 一轮，LLM 复述已见内容 + 带旧输入回调 play_game → 用户看到"双重回复"。
+        # ⚠️ 必须 blind：read 会注入上下文并多起一轮，导致双重回复。
         assert msg["ai_behavior"] == "blind"
         parts = msg["parts"]
         assert parts[0] == {"type": "text", "text": "配文"}
@@ -313,3 +312,31 @@ def test_save_image_enforces_file_count(monkeypatch):
         assert len(list(cards.iterdir())) <= 2
 
     asyncio.run(run())
+
+
+def test_text_push_honours_failed_and_submitted_receipts(caplog) -> None:
+    class ReceiptPlugin:
+        def __init__(self, receipt):
+            self.receipt = receipt
+            self.calls = []
+
+        def push_message(self, **kwargs):
+            self.calls.append(kwargs)
+            return self.receipt
+
+    async def run():
+        rejected = PushSender(ReceiptPlugin({
+            "ok": True,
+            "submitted": False,
+            "reason": "queue_rejected",
+        }))
+        assert await rejected.text("不会送达") is False
+        assert await rejected._push_parts(
+            [{"type": "text", "text": "不会送达"}], "blind"
+        ) is False
+
+        accepted = PushSender(ReceiptPlugin({"submitted": True}))
+        assert await accepted.text("送达") is True
+
+    asyncio.run(run())
+    assert "推送回执拒绝" in caplog.text

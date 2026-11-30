@@ -27,8 +27,7 @@ class GameMemory:
         self._milestones: Dict[str, Any] = {}
         self._loaded = False
         self._load_failed = False
-        # store 是所有用户共享的单对象；load/mutate/save 必须串行，失败回滚
-        # 只能撤销本次修改，不能覆盖并发用户已完成的内存状态。
+        # store 为全局单对象，load/mutate/save 必须串行，回滚只撤销本次修改。
         self._write_lock = asyncio.Lock()
 
     async def _load(self) -> Dict[str, Any]:

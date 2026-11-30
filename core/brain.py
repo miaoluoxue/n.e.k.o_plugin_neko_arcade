@@ -22,16 +22,11 @@ from .session import SINGLE_SESSION, SessionKey, SessionLike, coerce_session_key
 
 log = logging.getLogger("neko_arcade.brain")
 
-# ── 重复回调守门（线上"双重回复"的真正来源） ──────────────────────────────
-# 宿主在插件推送后会为角色起一轮 run，那一轮可能带着**同一条旧输入**再次回调
-# play_game。实测 2026-09-27 五子棋对局：用户「我下在J9吧」落子成功并推送状态卡，
-# 8 秒后宿主的 run 又拿同一句调了一次 → 第二次落子被判非法("有子了喵") →
-# 用户看到两份状态卡，LLM 也跟着说两遍。
-# 规则：同一条输入在上一次**没有推进状态**(illegal/unknown/idle/hint/error)
-# 之后 DUP_INPUT_WINDOW 秒内再次出现 → 判为宿主重复回调，不再执行、不再推送。
-# 只对"没有推进"的结果生效：正常推进的输入（如连点「抛竿」）不受影响。
+# 重复回调守门：同输入短窗口、跨入口或一次性动作都只执行一次。
 DUP_INPUT_WINDOW = 15.0
-NO_PROGRESS_OUTCOMES = frozenset({"illegal", "unknown", "idle", "hint", "error"})
+DUP_CROSS_SOURCE_WINDOW = 20.0
+DUP_REPEAT_WINDOW = 15.0
+NO_PROGRESS_OUTCOMES = frozenset({"illegal", "unknown", "idle", "hint", "error", "not_found"})
 
 
 # 保留原私有导出名，避免依赖旧模块布局的插件受影响。
@@ -55,7 +50,10 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         self.tts = tts_client
         self._persona_base = Persona(self._load_host_persona())
         self.persona = self._persona_base
-        self.emotion = EmotionRenderer(llm_provider, cfg.get("llm_max_calls_per_minute", 15))
+        self.emotion = EmotionRenderer(
+            llm_provider,
+            safe_int_config(cfg, "llm_max_calls_per_minute", 15, minimum=1),
+        )
         self._llm_provider = llm_provider
         self._companions: Dict[SessionKey, Companion] = {}
         self.companion = self._companion_for(SINGLE_SESSION)
@@ -63,8 +61,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         self.memory = GameMemory(plugin)
         self._proactive_by_session: Dict[SessionKey, ProactiveEngine] = {}
         self.proactive = self._proactive_for(SINGLE_SESSION)
-        # 会话按 (channel,user_id) 分槽。旧实现只有全局槽，多人/多频道路由
-        # 会互相覆盖；这里的键同时用于游戏存档、记忆和会话恢复。
+        # 会话按 (channel,user_id) 分槽，避免多人/多频道互相覆盖。
         self._sessions: Dict[SessionKey, str] = {}
         self._session_start_by_key: Dict[SessionKey, float] = {}
         self._current_session: Optional[SessionKey] = None
@@ -73,29 +70,21 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         self._last_persist_failed = False
         # 每个游戏最近一次推送完整邀请的时间戳（秒），用于抑制重复刷屏
         self._last_invite: Dict[tuple[SessionKey, str], float] = {}
-        # 重复回调守门: (game_id, 输入原文) → (时间戳, 上次 outcome)，见模块注释
+        # 重复回调守门记录：时间戳/outcome/来源/call_id/开局/可重复。
         self._recent_inputs: Dict[Any, Any] = {}
         # 同一会话的动作必须原子执行；限次、货币和存档更新都不能在 await 处交错。
         self._action_locks: Dict[
             tuple[SessionKey, asyncio.AbstractEventLoop], asyncio.Lock
         ] = {}
-        # 游戏状态锚节流：游戏进行中且 LLM 长时间未调工具时，向 LLM 上下文
-        # 注入「当前游戏 + 可用指令」（只含当前游戏，绝不含全部游戏，防炸上下文）。
-        # 每次工具调用(handle_action)都会刷新，所以锚只在 LLM 脱节时出现。
-        # 间隔默认 20s(曾被调到 60s 导致宿主插入互动消息后 LLM 长时间脱节,
-        # 用户"继续"被当普通聊天打断)——缩短后 LLM 上下文里更频繁有游戏提醒。
+        # 状态锚节流：LLM 长时间没调工具时，只注入当前游戏的指令提醒。
         self._last_anchor_ts_by_session: Dict[SessionKey, float] = {}
         self._anchor_interval = safe_float_config(
             cfg, "game_anchor_interval", 20.0)
-        # 后台自动发图的活动窗口: 距主人最后一次聊天(通过 @message 刷新)超过
-        # 该秒数就不再自动发图, 避免长时间没人说话时猫娘还在后台刷图。
-        # 默认 15 分钟, 可用配置 background_active_window 调整。
+        # 后台发图的活动窗口：主人超过该秒数没说话就不再自动发图。
         self._last_activity_ts_by_session: Dict[SessionKey, float] = {}
         self._background_active_window = safe_float_config(
             cfg, "background_active_window", 900.0)
-        # 交互式换游戏：会话进行中用户点名别的游戏时不静默切走——先让 LLM
-        # 用猫娘口吻确认，用户确认后再切。pending 由 handle_action 维护，
-        # 超时自动作废（避免旧的确认一直挂在上下文里）。
+        # 换游戏待确认：先让 LLM 问一句，超时自动作废。
         self._pending_switch: Dict[SessionKey, Dict[str, Any]] = {}
         self._switch_confirm_ttl = safe_float_config(
             cfg, "game_switch_confirm_ttl", 180.0)
@@ -103,8 +92,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         self._help_rend = None
         self._persona_raw: Optional[Dict[str, Any]] = None
         self._last_game_by_session: Dict[SessionKey, str] = {}
-        # 辅助缓存会随 (channel,user_id) 增长。对已离场会话做 TTL/上限清理，
-        # 但正在进行的游戏会话受保护，避免清缓存时把真实对局状态带走。
+        # 辅助缓存按会话 TTL/上限清理，进行中的游戏会话受保护。
         self._session_cache_ttl = safe_float_config(
             cfg, "session_cache_ttl", 86400.0)
         self._session_cache_max = safe_int_config(
@@ -120,14 +108,16 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
 
     async def handle_action(self, game_id: str, cmd: str, args: Optional[Dict] = None,
                             session: SessionLike = SINGLE_SESSION,
-                            *, user_id: Optional[str] = None) -> Dict[str, Any]:
+                            *, user_id: Optional[str] = None,
+                            source: str = "", call_id: str = "") -> Dict[str, Any]:
         if user_id is not None:
             session = user_id
         session_key = coerce_session_key(session)
         lock = self._action_lock(session_key)
         async with lock:
             return await self._handle_action_unlocked(
-                game_id, cmd, args, session_key
+                game_id, cmd, args, session_key,
+                source=source, call_id=call_id,
             )
 
     async def _handle_action_unlocked(
@@ -136,6 +126,9 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         cmd: str,
         args: Optional[Dict[str, Any]],
         session_key: SessionKey,
+        *,
+        source: str = "",
+        call_id: str = "",
     ) -> Dict[str, Any]:
         storage_user_id = session_key.storage_id
         args = dict(args or {})
@@ -143,7 +136,22 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
 
         # ① 用户已确认换游戏（LLM 填了 switch_to）→ 先完整切会话，再执行新游戏。
         if switch_to:
-            return await self._switch_confirmed(switch_to, cmd, session_key, args)
+            target = self.registry.get(switch_to) or self.registry.get_by_name(
+                switch_to
+            )
+            if target is not None:
+                pending = self.pending_switch_for(session_key) or {}
+                pending_cmd = str(pending.get("cmd") or "").strip()
+                duplicate = self._duplicate_input(
+                    target, session_key, pending_cmd or cmd,
+                    source, call_id,
+                )
+                if duplicate is not None:
+                    return duplicate
+            return await self._switch_confirmed(
+                switch_to, cmd, session_key, args,
+                source=source, call_id=call_id,
+            )
 
         game = self.registry.get(game_id)
         if not game:
@@ -151,8 +159,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         if not game.enabled:
             return {"message": f"「{game.name}」已经停用了喵，去面板把它打开吧"}
 
-        # ② 会话进行中用户点名别的游戏：先看是不是「XX帮助」——帮助直接出图，
-        #    不算换游戏；否则返回确认语义，由 LLM 用猫娘口吻问「要换吗」。
+        # ② 会话中点名别的游戏：先处理「XX帮助」，否则交 LLM 确认换游戏。
         cur_game = self.session_game(session_key)
         if cur_game and game_id != cur_game:
             help_topic = split_help_intent(cmd, strip_words=self._help_strip_words(game))
@@ -160,14 +167,21 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
                 return await self.show_help(game_id, topic=help_topic)
             return await self._ask_switch(game, cmd, session_key)
 
-        # ③ 记下进来时有没有待确认的切换：等会儿按当前游戏认不认这条输入决定
-        #    是「放弃切换」还是「把切换确认再交给 LLM」。
+        # ③ 记下是否有待确认的切换，稍后按当前游戏是否认得这条输入决定。
         pending_before = self.pending_switch_for(session_key) is not None
 
         if not cmd or not cmd.strip():
             return await self._invite_game(game, session_key)
 
-        if not cur_game:
+        # 重复回调守门必须在 _start_session 之前，避免重复 on_start。
+        started_now = not cur_game
+        duplicate = self._duplicate_input(
+            game, session_key, cmd, source, call_id
+        )
+        if duplicate is not None:
+            return duplicate
+
+        if started_now:
             await self._start_session(game_id, session_key)
 
         # 帮助意图统一由插件拦截(游戏无需实现): 「修仙帮助」「修仙帮助 战斗」都能定位
@@ -175,34 +189,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         if help_topic is not None and len((cmd or "").strip()) <= 14:
             return await self.show_help(game_id, topic=help_topic)
 
-        # 交互语义(确认词/催促词)由 LLM 判断并决定调用什么, 主插件不硬编码词表。
-        # 游戏自身可通过 outcome 语义返回待选择提示, LLM 收到后决定下一步输入。
-        # ── 重复回调守门（见模块顶部注释）：同一条输入刚发生过且没推进状态 → 忽略 ──
-        dup_table = self._recent_inputs_map()
-        dup_key = (session_key, game_id, cmd.strip())
-        now_ts = time.time()
-        recent = dup_table.get(dup_key)
-        if recent is not None:
-            last_ts, last_outcome = recent
-            if (now_ts - last_ts) < DUP_INPUT_WINDOW \
-                    and str(last_outcome) in NO_PROGRESS_OUTCOMES:
-                log.info("忽略重复回调: game=%s input=%r 上次 outcome=%s",
-                         game_id, dup_key[2], last_outcome)
-                return {
-                    "game": game_id,
-                    "game_name": game.name,
-                    "game_icon": game.icon,
-                    "outcome": "duplicate",
-                    "level": "routine",
-                    "facts": [],
-                    "game_result": "",
-                    "emotion_suggestion": "",
-                    "duplicate": True,
-                    # 给宿主 LLM 的说明：这条是重复回调，别再复述一遍
-                    "summary": f"（{game.name}：刚才这条输入没推进对局，是重复回调，"
-                               f"已忽略，不要重复念一遍结果）",
-                }
-
+        # 确认/催促语义由 LLM 判断，主插件不硬编码词表。
         try:
             result = await game.handle_action(storage_user_id, cmd, args or {})
             if not isinstance(result, dict):
@@ -214,6 +201,12 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
                 await self.push.text(message, ai_behavior="blind")
             except Exception:
                 log.exception("游戏错误提示推送失败: %s", game_id)
+            # 失败也要记账：宿主重复回调同一条坏输入时不应反复抛异常/推提示。
+            self._remember_input(
+                session_key, game_id, cmd, "error",
+                started=started_now, source=source, call_id=call_id,
+                repeatable=True,
+            )
             return {
                 "game": game_id,
                 "game_name": game.name,
@@ -229,12 +222,12 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
                 "game_commands": [],
                 "card_image": False,
             }
-        outcome = result.get("outcome", "done")
-        dup_table[dup_key] = (now_ts, str(outcome))
-        if len(dup_table) > 64:
-            for stale in [k for k, v in dup_table.items()
-                          if now_ts - float(v[0]) >= DUP_INPUT_WINDOW]:
-                dup_table.pop(stale, None)
+        outcome = str(result.get("outcome", "done"))
+        self._remember_input(
+            session_key, game_id, cmd, outcome,
+            started=started_now, source=source, call_id=call_id,
+            repeatable=self._outcome_repeatable(game, outcome, cmd, args),
+        )
 
         # 工具被调用 = LLM 还连着游戏, 刷新状态锚节流(脱节时才注入锚)。
         self._mark_anchor(session_key)
@@ -246,8 +239,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         if self.session_game(session_key) == game_id:
             pending_switch = self.pending_switch_for(session_key)
             if outcome == "unknown" and pending_before and pending_switch:
-                # 有换游戏待确认，这条输入当前游戏又不认 → 不当成放弃切换，
-                # 重新把「要不要换到 X」交给 LLM（不硬编码确认词）。
+                # 有换游戏待确认且当前游戏不认：不当作放弃，重新交给 LLM。
                 pending_game = self.registry.get(
                     str(pending_switch.get("to") or ""))
                 if pending_game is not None:
@@ -268,8 +260,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         if not isinstance(images, list):
             images = []
 
-        # 游戏状态已经推进后，后续每个步骤都必须独立兜底。
-        # 台词/记忆/推送任一步失败，都不能让宿主看不到本局结果。
+        # 状态推进后每步独立兜底：台词/记忆/推送失败不能让宿主丢结果。
         level = "routine"
         try:
             level = game.classify_event(outcome, facts) or "routine"
@@ -455,6 +446,160 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
                 parts.append(f"{kind}={f.get('value')}")
         return "；".join(parts) if parts else ""
 
+    # ── 重复回调守门 ────────────────────────────────────────────────
+    @staticmethod
+    def _dup_record_parts(record: Any):
+        """兼容旧版 ``(ts, outcome)`` 元组与新版的 dict 记录。"""
+        if isinstance(record, dict):
+            try:
+                ts = float(record.get("ts") or 0.0)
+            except (TypeError, ValueError):
+                ts = 0.0
+            return (
+                ts,
+                str(record.get("outcome") or ""),
+                bool(record.get("started")),
+                str(record.get("source") or ""),
+                str(record.get("call_id") or ""),
+                bool(record.get("repeatable", True)),
+            )
+        if isinstance(record, (tuple, list)) and len(record) >= 2:
+            try:
+                ts = float(record[0])
+            except (TypeError, ValueError):
+                ts = 0.0
+            return (ts, str(record[1]), False, "", "", True)
+        return None
+
+    def _duplicate_input(
+        self,
+        game: Any,
+        session_key: SessionKey,
+        cmd: str,
+        source: str = "",
+        call_id: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        """判定同一条输入是否宿主重复回调；是则返回一份不执行/不推送的结果。"""
+        table = self._recent_inputs_map()
+        key = (session_key, game.id, (cmd or "").strip())
+        record = table.get(key)
+        if record is None:
+            return None
+        parts = self._dup_record_parts(record)
+        if parts is None:
+            return None
+        last_ts, last_outcome, started, last_source, last_call, repeatable = parts
+        age = time.time() - last_ts
+        if age < 0 or age > DUP_CROSS_SOURCE_WINDOW:
+            return None
+
+        reason = ""
+        if call_id and last_call and call_id == last_call:
+            # 同一个 host call_id 被重放：无论上次是否推进，都只执行一次。
+            reason = "same_call"
+        elif (
+            source
+            and last_source
+            and source != last_source
+            and age <= DUP_CROSS_SOURCE_WINDOW
+        ):
+            # 任务评估 entry + 对话 LLM tool 两条独立入口送进同一句指令。
+            reason = "cross_source"
+        elif age <= DUP_INPUT_WINDOW and last_outcome in NO_PROGRESS_OUTCOMES:
+            reason = "no_progress"
+        elif (
+            age <= DUP_INPUT_WINDOW
+            and started
+            and self.session_game(session_key) == game.id
+        ):
+            # 同一句开局指令重复回调：会话还在该游戏，不能再抽一张/再开一局。
+            reason = "session_start"
+        elif age <= DUP_REPEAT_WINDOW and not repeatable:
+            # 游戏声明该 outcome 是一次性动作（如塔罗抽牌）。
+            reason = "one_shot"
+
+        if not reason:
+            return None
+        log.info(
+            "忽略重复回调(%s): game=%s input=%r 上次 outcome=%s 来源=%s→%s",
+            reason, game.id, key[2], last_outcome,
+            last_source or "-", source or "-",
+        )
+        return {
+            "game": game.id,
+            "game_name": game.name,
+            "game_icon": game.icon,
+            "outcome": "duplicate",
+            "level": "routine",
+            "facts": [],
+            "game_result": "",
+            "emotion_suggestion": "",
+            "duplicate": True,
+            "duplicate_reason": reason,
+            # silent：重复回调只留内部 summary，不再触发第二轮播报。
+            "meta": {"agent": {"delivery": "silent"}},
+            # 给宿主 LLM 的说明：这条是重复回调，别再复述/再执行一遍
+            "summary": (
+                f"（{game.name}：这条指令刚刚已经执行过，是宿主重复回调，已忽略。"
+                f"不要重复执行，也不要复述上一轮结果。）"
+            ),
+        }
+
+    def _remember_input(
+        self,
+        session_key: SessionKey,
+        game_id: str,
+        cmd: str,
+        outcome: str,
+        *,
+        started: bool,
+        source: str,
+        call_id: str,
+        repeatable: bool,
+    ) -> None:
+        """记录本次输入的结果，供短窗口内的重复回调判定使用。"""
+        table = self._recent_inputs_map()
+        key = (session_key, game_id, (cmd or "").strip())
+        now = time.time()
+        table[key] = {
+            "ts": now,
+            "outcome": str(outcome),
+            "started": bool(started),
+            "source": str(source or ""),
+            "call_id": str(call_id or ""),
+            "repeatable": bool(repeatable),
+        }
+        if len(table) <= 64:
+            return
+        for stale_key, value in list(table.items()):
+            parts = self._dup_record_parts(value)
+            if parts is not None and now - parts[0] >= DUP_CROSS_SOURCE_WINDOW:
+                table.pop(stale_key, None)
+        if len(table) > 64:
+            oldest = sorted(
+                table.items(),
+                key=lambda kv: (
+                    self._dup_record_parts(kv[1]) or (0.0, "", False, "", "", True)
+                )[0],
+            )[: len(table) - 64]
+            for stale_key, _ in oldest:
+                table.pop(stale_key, None)
+
+    @staticmethod
+    def _outcome_repeatable(game: Any, outcome: str, cmd: str,
+                            args: Dict[str, Any]) -> bool:
+        checker = getattr(game, "is_repeatable", None)
+        if not callable(checker):
+            return True
+        try:
+            return bool(checker(str(outcome), cmd, dict(args or {})))
+        except Exception:
+            log.debug(
+                "判断 outcome 可重复性失败: %s/%s",
+                getattr(game, "id", "?"), outcome, exc_info=True,
+            )
+            return True
+
     async def _start_session(self, game_id: str, session: SessionLike) -> None:
         """开始游戏会话，不推送文本（由 LLM 生成邀请/开场白）。"""
         key = coerce_session_key(session)
@@ -536,8 +681,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         self._mark_activity(key)
 
         text = f"{call}要玩{game.name}吗？{game.icon}\n\n玩法说明：\n{docs}"
-        # 邀请文本原样推到聊天框；AI 回应由宿主按 summary 触发（proactive 管线），
-        # 这里用 blind 避免和任务结果的 AI 轮次重复。
+        # 邀请原样推送，AI 回应由宿主按 summary 触发；blind 避免重复轮次。
         try:
             await self.push.text(text, ai_behavior="blind")
         except Exception:
@@ -565,9 +709,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
     async def on_owner_speak(self, session: SessionLike = SINGLE_SESSION) -> None:
         key = coerce_session_key(session)
         self._proactive_for(key).on_owner_speak()
-        # 主人说话 = 可能给游戏下一步指令: 立即刷新锚节流, 让下一次 tick
-        # 尽快注入状态锚(提醒 LLM 还在游戏中, 把用户的话传给 play_game)。
-        # 防止宿主插入互动消息后 LLM 脱节, 用户"继续"被当普通聊天打断。
+        # 主人说话：立即刷新状态锚节流，让下一 tick 尽快提醒 LLM 还在游戏中。
         if not hasattr(self, "_last_anchor_ts_by_session"):
             self._last_anchor_ts_by_session = {}
         self._last_anchor_ts_by_session.pop(key, None)
@@ -588,8 +730,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
         for uid, pending in list(self._pending_switch_map().items()):
             if now - float(pending.get("ts") or 0) > self._switch_confirm_ttl:
                 self._clear_pending_switch(uid)
-        # 后台自动发图: 不依赖游戏会话, 聊天过程中猫娘也会随机发图。
-        # neko_photo 开启 auto_send 时, 无论当前在不在玩它都定期触发。
+        # 后台自动发图：不依赖游戏会话，聊天中猫娘也会随机发图。
         await self._tick_background_games(focus)
         # 每个用户的会话各自跑每秒钩子(多人同时玩不同游戏互不影响)
         if sessions:
@@ -598,29 +739,36 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
                 if game is None:                 # 游戏被删/改名 → 清掉这个槽
                     self.set_session(uid, None)
                     continue
-                if hasattr(game, "on_tick"):
+                if getattr(game, "tick_split", False) or hasattr(game, "on_tick"):
                     try:
+                        said = None
+                        tick_payload = None
                         lock = await self._try_acquire_action_lock(uid)
                         if lock is None:
                             continue
                         try:
-                            said = await game.on_tick(uid.storage_id)
+                            if getattr(game, "tick_split", False):
+                                tick_payload = await game.on_tick_state(uid.storage_id)
+                            else:
+                                said = await game.on_tick(uid.storage_id)
                         finally:
                             lock.release()
+                        if tick_payload is not None and self.session_game(uid) == gid:
+                            said = await game.on_tick_narrate(
+                                uid.storage_id, tick_payload
+                            )
                         # 局中主动搭话: 游戏只返回文字, 推送统一由本体做
-                        if isinstance(said, str) and said.strip():
+                        if (self.session_game(uid) == gid
+                                and isinstance(said, str) and said.strip()):
                             await self.push.text(said)
                     except Exception as exc:
                         log.warning("游戏 %s on_tick 异常: %s", gid, exc)
             if self._sessions_dirty:
                 await self._persist_sessions()
-            # 状态锚：游戏进行中且 LLM 长时间没调工具(脱节) → 注入只含当前游戏的
-            # 状态文本(read, 不触发 AI 发言、用户不可见)。借鉴 MC 插件 keep-going
-            # nudge 的思路, 但只取当前游戏的指令, 绝不含全部游戏(防炸 LLM)。
+            # 注入当前游戏状态锚（read，用户不可见），防止 LLM 脱节。
             if time.time() - self._last_anchor(focus) >= self._anchor_interval:
                 await self._inject_game_anchor(focus)
-            # 游戏进行中禁止 proactive 抢话: 猫娘插话会把用户注意力从游戏拉走,
-            # 也让 LLM 以为游戏被打断。游戏中的"等待感"由状态锚(read 注入)负责。
+            # 游戏进行中禁止 proactive 抢话，等待感由状态锚负责。
             return None
         proactive = self._proactive_for(focus)
         if proactive.ready_to_speak:
@@ -737,8 +885,7 @@ class GameBrain(BrainPersonaMixin, BrainSessionMixin, BrainHelpMixin):
     async def _proactive_text(
         self, session: SessionLike = SINGLE_SESSION
     ) -> Optional[str]:
-        # 注意: 游戏进行中(tick 已短路 return None), 不会到这里。
-        # 非游戏状态才可能主动说话(久不玩邀请等)。
+        # 走到这里说明不在游戏中；非游戏状态才可能主动说话。
         proactive = self._proactive_for(session)
         today = time.strftime("%Y-%m-%d")
         if getattr(self, "_proactive_invite_day", "") != today:

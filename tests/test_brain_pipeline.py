@@ -213,3 +213,36 @@ def test_invite_cooldown_uses_current_game_start_keyword() -> None:
         assert result["invitation"] is True
 
     asyncio.run(run())
+
+
+def test_split_tick_keeps_llm_narration_outside_action_lock() -> None:
+    class _SplitGame(_Game):
+        tick_split = True
+        background_tick = False
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen = []
+            self.action_lock = None
+
+        async def on_tick_state(self, _uid):
+            self.seen.append(("state", self.action_lock.locked()))
+            return {"event": "nudge"}
+
+        async def on_tick_narrate(self, _uid, payload):
+            self.seen.append(("narrate", self.action_lock.locked()))
+            return f"提醒:{payload['event']}"
+
+    async def run():
+        game = _SplitGame()
+        brain = _brain(game)
+        brain.set_session(SINGLE_SESSION, game.id)
+        brain._sessions_dirty = False
+        brain._last_anchor_ts_by_session[SINGLE_SESSION] = time.time()
+        game.action_lock = brain._action_lock(SINGLE_SESSION)
+
+        await brain.tick()
+        assert game.seen == [("state", True), ("narrate", False)]
+        assert brain.push.texts[-1] == "提醒:nudge"
+
+    asyncio.run(run())

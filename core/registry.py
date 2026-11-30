@@ -39,8 +39,7 @@ class GameRegistry:
         gc = self.cfg_mgr.load(game.id)
         game._config = gc.config
         game._help = gc.help
-        # 配置迁移: 游戏可声明 migrate_config(cfg)->bool, 老配置就地升级并落盘。
-        # (踩过的坑: 改了默认值只影响全新安装, 老用户配置里存着旧默认值永远不生效)
+        # 配置迁移：游戏可声明 migrate_config(cfg)->bool，老配置就地升级并落盘。
         try:
             migrate = getattr(game, "migrate_config", None)
             if callable(migrate) and migrate(gc.config):
@@ -77,8 +76,7 @@ class GameRegistry:
         from .. import games as games_pkg
         count = 0
         gpath = os.path.dirname(games_pkg.__file__)
-        # 包游戏（walk_packages）
-        # 标准形式：每个游戏一个文件夹（games/{id}/，含 __init__.py）
+        # 包游戏：每个游戏一个文件夹（games/{id}/，含 __init__.py）。
         for _, modname, ispkg in pkgutil.walk_packages(
                 games_pkg.__path__, prefix=f"{games_pkg.__name__}."):
             if not ispkg:
@@ -106,8 +104,7 @@ class GameRegistry:
                 count += 1
             except Exception as exc:
                 log.error("加载单文件 %s 失败: %s", fname, exc)
-        # 启动时自动把游戏启停状态写入 data/config/main/games.json
-        # (保留已保存的启停, 新游戏默认启用; 之后开关操作也会更新此文件)
+        # 启动时把启停状态写入 data/config/main/games.json，保留已保存的开关。
         try:
             states = self.cfg_mgr.load_game_states()
             if not isinstance(states, dict):

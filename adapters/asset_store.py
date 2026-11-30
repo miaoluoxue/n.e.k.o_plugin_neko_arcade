@@ -59,10 +59,7 @@ class _HttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
             )
         return super().redirect_request(req, fp, code, msg, headers, target)
 
-#: 分类 → 插件代码目录里的对应子目录。
-#: 用途：**本地优先** —— 素材若仍随包（图标/面板图这类小件），就不必再下载；
-#: 只有真正的"大块头"（塔罗牌面）才会走网络。新增素材分类时在这里登记
-#: （工具侧对应 `tools/build_asset_manifest.py --category 分类=目录`）。
+#: 分类 → 本地素材目录；本地优先，只有大素材才走网络。
 DEFAULT_LOCAL_MAP: Dict[str, str] = {
     "tarot": "games/tarot/data",
     "ui": "assets",
@@ -499,8 +496,7 @@ def build_store_from_cfg(plugin: Any, cfg: Dict[str, Any], *,
     return store
 
 
-#: 进程内"当前素材库"。渲染器/发图桥等功能模块按需取用（插件是单实例，
-#: 省掉一层构造参数传递；没有 store 时它们照旧只读本地文件）。
+#: 进程内当前素材库；插件单实例，渲染/发图模块按需取用。
 _ACTIVE_STORE: Optional["AssetStore"] = None
 
 

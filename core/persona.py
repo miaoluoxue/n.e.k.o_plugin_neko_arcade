@@ -121,8 +121,7 @@ def host_persona_candidates() -> List[Path]:
     return out
 
 
-#: 缓存: (文件签名 + 指定角色) → (人设, 时间)。**猫娘是会被换的**, 所以这里
-#: 带 mtime/size 签名 + TTL: 文件一改(或宿主换了"当前猫娘")就重新读, 平时不重复解析。
+#: 人设缓存：(文件签名 + 指定角色) → (人设, 时间)，文件变更或换猫娘即重读。
 _PERSONA_CACHE: Dict[str, Any] = {"sig": None, "ts": 0.0, "data": None}
 
 

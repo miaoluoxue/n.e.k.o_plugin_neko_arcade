@@ -238,11 +238,15 @@ class PhotoBridge:
     def get_categories(self, user_id: str = "") -> List[str]:
         """返回图库分类名列表(子文件夹名)。"""
         names: set = set()
+        private_container = (
+            self._user_gallery_root() / "users"
+            if self._user_gallery_root() is not None else None
+        )
         for root in self._scan_roots(user_id):
             try:
                 names.update(
                     d.name for d in root.iterdir()
-                    if d.is_dir() and d.name != "users"
+                    if d.is_dir() and d != private_container
                 )
             except OSError:
                 continue
@@ -265,13 +269,17 @@ class PhotoBridge:
                 return list(cached[1])
             images: List[Dict[str, Any]] = []
             seen: set = set()
+            private_container = (
+                self._user_gallery_root() / "users"
+                if self._user_gallery_root() is not None else None
+            )
             for root in self._scan_roots(cache_key):
                 try:
                     cat_dirs = sorted(root.iterdir())
                 except OSError:
                     continue
                 for cat_dir in cat_dirs:
-                    if not cat_dir.is_dir() or cat_dir.name == "users":
+                    if not cat_dir.is_dir() or cat_dir == private_container:
                         continue
                     cat = cat_dir.name
                     try:

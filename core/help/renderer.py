@@ -171,8 +171,7 @@ body { width:%(width)dpx; position:relative; color:var(--text); background:var(-
 .dirc { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; }
 """
 
-# 聊天窗友好(窄版): 宿主图片气泡 max-width≈280px, 所以正文按 320px 渲染;
-# 两列会挤压 → 统一单列, 表格改成"指令在上、说明在下"。
+# 聊天窗窄版：正文按 320px 单列渲染，表格改为指令在上、说明在下。
 NARROW_CSS = """
 .grid2 { grid-template-columns:1fr; }
 .stats { flex-direction:column; gap:8px; }

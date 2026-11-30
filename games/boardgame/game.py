@@ -45,9 +45,9 @@ class BoardGame(GameAdapter):
     version = "0.1.0"
     icon = "🎴"
 
-    #: 赢/输/和/认输 = 整局结束 → 本体自动退出游戏模式。
-    #: 旧版认输后会话还挂着，用户得自己说「结束」，体验很别扭。
+    #: 赢/输/和/认输 = 整局结束，本体自动退出游戏模式。
     end_session_outcomes = ("win", "lose", "draw", "finished", "resign")
+    tick_split = True
 
     def __init__(self, plugin: Any) -> None:
         super().__init__(plugin)
@@ -55,7 +55,8 @@ class BoardGame(GameAdapter):
         self._comp: Any = None
 
     # ── 配置 / 模式 ──────────────────────────
-    #: 配置 schema 版本: 2 = 出图默认改成「每走一步一张」
+
+    #: 配置 schema 版本：2 = 出图默认改为每走一步一张。
     _CFG_SCHEMA = 2
 
     def migrate_config(self, cfg: Dict[str, Any]) -> bool:
@@ -85,8 +86,7 @@ class BoardGame(GameAdapter):
                 return default
         return cur
 
-    #: 出图档位: always=每走一步一张 / key=只关键节点 / never=只看文字
-    #: board=显式说"棋盘"; 这些时刻一定出图
+    #: 出图档位 always/key/never；board 指显式要棋盘。
     _KEY_OUTCOMES = ("start", "board", "win", "lose", "draw", "finished", "resign")
     _KEY_SUBSTR = ("capture", "check", "promote", "castle", "hang")
 
@@ -277,8 +277,7 @@ class BoardGame(GameAdapter):
         if out.get("over"):
             return await self._finish(data, user_id, state, result=str(out["over"]),
                                       event=event, facts=facts)
-        # ⚠️ pending() 的含义是"轮到玩家"; 玩家走完就不是他的回合了,
-        #    该猫娘动 —— 之前写成 if pending(...) 导致她永远不应手(踩过)。
+        # pending() 含义是「轮到玩家」，玩家走完就轮到猫娘。
         if not mode.pending(state):
             her = mode.cat_move(state, level=self._state_level(state),
                                 rng=self._rng)
@@ -459,28 +458,41 @@ class BoardGame(GameAdapter):
             return None
 
     # ── 生命周期 / 面板 ─────────────────────
-    async def on_tick(self, user_id: str) -> None:
-        """局中静默提醒: 阈值/节流策略在本体 companion.should_nudge。"""
+    async def on_tick_state(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """锁内阶段：只判阈值、推进提醒计数并保存状态。"""
         try:
             data = await self._load(user_id)
             state = data.get("game")
             if not isinstance(state, dict) or state.get("over"):
-                return
+                return None
             mode = MODES.get(str(state.get("mode") or "gomoku"))
             if mode is None or not mode.pending(state):
-                return
+                return None
             comp = self._companion(user_id)
             if comp is None or not comp.should_nudge(
                     float(state.get("last_ts") or 0), nudges=int(state.get("nudges") or 0)):
-                return
+                return None
             state["nudges"] = int(state.get("nudges") or 0) + 1
             state["last_ts"] = time.time()
             data["game"] = state
             await self._save(user_id, data)
-            line = await self._say(user_id, "nudge", situation=self._situation(state), cache=False)
-            return line                     # 推送由本体 brain 负责(游戏不自己推)
+            return {"situation": self._situation(state)}
         except Exception as exc:
-            log.warning("boardgame on_tick 异常: %s", exc)
+            log.warning("boardgame on_tick_state 异常: %s", exc)
+            return None
+
+    async def on_tick_narrate(self, user_id: str, payload: Any) -> Optional[str]:
+        """锁外阶段：可安全调用 LLM 生成提醒台词。"""
+        return await self._say(
+            user_id, "nudge", situation=str((payload or {}).get("situation") or ""),
+            cache=False,
+        )
+
+    async def on_tick(self, user_id: str) -> None:
+        """兼容直接调用：状态在锁内由大脑负责时拆分执行。"""
+        payload = await self.on_tick_state(user_id)
+        if payload is not None:
+            return await self.on_tick_narrate(user_id, payload)
 
     async def get_status(self, user_id: str = "default") -> Dict[str, Any]:
         try:

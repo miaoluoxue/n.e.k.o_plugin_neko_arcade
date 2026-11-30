@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import logging
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from plugin.sdk.plugin import NekoPluginBase as _SdkBase
 
 ROOT = Path(__file__).resolve().parent.parent
 _SPEC = importlib.util.spec_from_file_location(
@@ -20,6 +23,8 @@ sys.modules[_SPEC.name] = _MODULE
 _SPEC.loader.exec_module(_MODULE)
 NekoArcadePlugin = _MODULE.NekoArcadePlugin
 SdkError = _MODULE.SdkError
+
+_REAL_SDK = getattr(_SdkBase, "__module__", "").startswith("plugin.sdk")
 
 
 class FakeHostStore:
@@ -90,3 +95,68 @@ def test_storage_write_error_raises_instead_of_silently_losing_data() -> None:
             await plugin.store_save_user("xiuxian", "complete-session-id", {"exp": 1})
 
     asyncio.run(run())
+
+
+def test_llm_key_is_not_reused_after_endpoint_changes() -> None:
+    class _Cfg:
+        def __init__(self):
+            self.saved = None
+
+        def load_main_config(self):
+            return {
+                "llm": {
+                    "provider": "openai",
+                    "model": "old-model",
+                    "base_url": "https://old.example/v1",
+                    "api_key_enc": "encrypted-old-key",
+                }
+            }
+
+        def save_main_config(self, cfg):
+            self.saved = cfg
+
+    async def save(base_url: str, provider: str = "openai"):
+        cfg = _Cfg()
+        plugin = object.__new__(NekoArcadePlugin)
+        plugin.logger = logging.getLogger("test")
+        plugin.rt = SimpleNamespace(
+            cfg_mgr=cfg,
+            _wire_llm=lambda: None,
+        )
+        await plugin.entry_save_llm_config(config={
+            "provider": provider,
+            "model": "new-model",
+            "base_url": base_url,
+        })
+        return cfg.saved["llm"]
+
+    same = asyncio.run(save("https://old.example/v1/"))
+    assert same["api_key_enc"] == "encrypted-old-key"
+
+    changed_url = asyncio.run(save("https://new.example/v1"))
+    assert "api_key_enc" not in changed_url
+
+    changed_provider = asyncio.run(save(
+        "https://old.example/v1", provider="gemini"
+    ))
+    assert "api_key_enc" not in changed_provider
+
+
+@pytest.mark.skipif(not _REAL_SDK, reason="本地使用 conftest 假 SDK；CI 真 SDK 才运行")
+def test_real_sdk_instantiates_plugin_and_collects_public_entries(tmp_path) -> None:
+    from plugin.core.context import PluginContext
+
+    ctx = PluginContext(
+        plugin_id="neko_arcade",
+        config_path=ROOT / "plugin.toml",
+        logger=logging.getLogger("test.neko_arcade.sdk"),
+        status_queue=None,
+    )
+    plugin = NekoArcadePlugin(ctx)
+    entries = plugin.collect_entries()
+    expected = {
+        "startup", "shutdown", "list_games", "play_game", "game_status",
+        "save_llm_config", "get_arcade_state", "upload_photo",
+    }
+    assert expected.issubset(entries)
+    assert plugin.config_dir.exists()

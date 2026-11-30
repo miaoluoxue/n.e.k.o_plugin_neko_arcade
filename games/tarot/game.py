@@ -163,6 +163,9 @@ class TarotGame(GameAdapter):
             return {"facts": [build_fact("error")], "outcome": "error",
                     "message": "牌阵数据还没准备好喵, 稍后再试~"}
         pool = self._card_pool(user_id)
+        if not pool:
+            return {"facts": [build_fact("error")], "outcome": "error",
+                    "message": "牌池还没准备好喵, 稍后再试~"}
 
         fname = random.choice(list(formations.keys()))
         formation = formations[fname]
@@ -300,6 +303,11 @@ class TarotGame(GameAdapter):
     def classify_event(self, outcome: str, facts: List[Dict[str, Any]]) -> str:
         # 塔罗结果无好坏, 一律 routine(猫娘陪伴式解读)
         return "routine"
+
+    def is_repeatable(self, outcome: str, cmd: str,
+                      args: Optional[Dict[str, Any]] = None) -> bool:
+        """抽牌/牌阵是一次性动作，重复回调不再执行。"""
+        return (outcome or "") not in ("tarot", "divine")
 
     def wants_card(self, outcome: str, facts: List[Dict[str, Any]]) -> bool:
         return False  # 牌面图已随 images 返回

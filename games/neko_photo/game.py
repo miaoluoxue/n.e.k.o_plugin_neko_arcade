@@ -36,8 +36,7 @@ class NekoPhotoGame(GameAdapter):
     description = "猫娘聊途中会随机发图给你看, 支持分类图库和上传收集"
     icon = "📸"
     version = "0.3.0"
-    # 后台自动发图: 无游戏会话时 brain.tick 也调用 on_tick,
-    # 让猫娘在任何聊天过程中都自动随机发图(无需用户命令)
+    # 后台自动发图：无会话时 brain.tick 也调用 on_tick。
     background_tick = True
 
     def __init__(self, plugin: Any) -> None:
@@ -55,16 +54,13 @@ class NekoPhotoGame(GameAdapter):
             return {"facts": [build_fact("stop")], "outcome": "stop",
                     "message": "相册先收起来啦, 想看了再喊我喵~"}
 
-        # ⚠️ 游戏名/纯启动词必须在「喵图」发图分支**之前**处理：
-        #   「喵图相册」里含「喵图」，旧顺序会把它当成分类「相册」，
-        #   于是明明有「猫娘博士」等分类却报「分类「相册」里还没有图」。
+        # 游戏名/纯启动词要先于「喵图」发图分支处理，避免被当成分类。
         if (not c) or c in (self.name, self.id, "喵图相册", "喵图"):
             if await self.photo_categories_async(user_id):
                 return await self._send_photo(user_id)
             return await self._categories(user_id)
 
-        # 发图: 喵图/发图/来张图/照片/自拍(专属前缀, 避免泛化词误路由)
-        # 支持分类: 「喵图 可爱」「发张 日常 的图」
+        # 发图前缀：喵图/发图/来张图/照片/自拍，支持「喵图 可爱」分类。
         if any(k in c for k in ("喵图", "发图", "来张", "来一张", "照片", "自拍")):
             category = self._extract_category(
                 c, cats=await self.photo_categories_async(user_id))

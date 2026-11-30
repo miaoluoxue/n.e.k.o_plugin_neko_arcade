@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
+import logging
 import os
 import threading
 import time
@@ -32,6 +34,8 @@ DEFAULT_PLUGIN_SERVER_PORT = "48916"
 CARD_RETENTION_SECONDS = 7 * 24 * 3600
 CARD_CACHE_MAX_FILES = 500
 CARD_CACHE_MAX_BYTES = 128 * 1024 * 1024
+
+log = logging.getLogger("neko_arcade.push")
 
 
 class PushSender:
@@ -165,9 +169,11 @@ class PushSender:
     # ── 推送 ──────────────────────────────────────────
 
     async def text(self, text: str, visibility: Optional[List[str]] = None,
-                   ai_behavior: str = "blind") -> None:
+                   ai_behavior: str = "blind") -> bool:
         """推一条纯文本消息。"""
-        await self._push([{"type": "text", "text": text}], visibility, ai_behavior)
+        return await self._push(
+            [{"type": "text", "text": text}], visibility, ai_behavior
+        )
 
     async def text_with_image(self, text: str, image_bytes: bytes,
                               mime: str = "image/png",
@@ -220,20 +226,41 @@ class PushSender:
                 ai_behavior=ai_behavior,
                 target_lanlan=self._resolve_target_lanlan() or None,
             )
-            # ⚠️ 宿主对超限的内联图**不抛异常**，只回一条 rejected 回执：
-            #    `push_message rejected: reason=payload_too_large ...`
-            # 不检查回执就会误判成"推送成功"，既不回退也不换通道，
-            # 用户那边就是"没有图"。这里把 rejected 回执当失败。
-            if isinstance(receipt, dict):
-                if receipt.get("ok") is False or receipt.get("accepted") is False:
-                    return False
-                reason = str(receipt.get("reason") or receipt.get("error") or "")
-                if "reject" in reason.lower() or "too_large" in reason.lower() \
-                        or "payload" in reason.lower():
-                    return False
-            return True
-        except Exception:
+            if inspect.isawaitable(receipt):
+                receipt = await receipt
+            # 超限内联图只回 rejected 回执，必须当失败处理。
+            if self._receipt_ok(receipt):
+                return True
+            log.warning("推送被宿主拒绝: behavior=%s", ai_behavior)
             return False
+        except Exception as exc:
+            log.warning("推送调用失败: %s", type(exc).__name__)
+            return False
+
+    @staticmethod
+    def _receipt_ok(receipt: Any) -> bool:
+        """兼容 dict/对象回执；明确失败或 rejected 才判失败。"""
+        if receipt is None:
+            return True
+
+        def field(name: str) -> Any:
+            if isinstance(receipt, dict):
+                return receipt.get(name)
+            return getattr(receipt, name, None)
+
+        if field("ok") is False:
+            return False
+        if field("accepted") is False:
+            return False
+        if field("submitted") is False:
+            return False
+        reason = str(
+            field("reason") or field("error") or field("message") or ""
+        ).lower()
+        return not any(
+            token in reason
+            for token in ("reject", "too_large", "payload", "failed", "error")
+        )
 
     async def _push_native_image(self, text: str, image_bytes: Optional[bytes] = None,
                                  url: Optional[str] = None,
@@ -259,9 +286,7 @@ class PushSender:
         if url is not None:
             # 已是宿主侧 URL(原生媒体/static) → 直接按 url part 推
             return await self._push_parts(head + [{"type": "image", "url": url}], ai_behavior)
-        # 1) 内联原始字节：原始分辨率 + 不重编码
-        #    ⚠️ 宿主内联预算：单条 part 原始字节上限约 393045B(524061B / 1.33)。
-        #    帮助图动辄 500KB+，内联必被 rejected —— 大图直接跳过内联走上传通道。
+        # 内联原始字节：大图超过宿主预算，直接走上传通道。
         inline_max = 360_000
         if image_bytes and len(image_bytes) <= inline_max:
             if await self._push_parts(
@@ -287,11 +312,7 @@ class PushSender:
         """
         return f"{self._base_url()}{relative_path.lstrip('/')}"
 
-    # 注意: 宿主不支持 audio/video parts —— character_runtime 对 type != "image"
-    # 的 part 直接 warning 后 drop(stream_audio 是实时麦克风 PCM 管线, 非通用
-    # 文件注入器)。因此不要尝试 push audio part 给用户。
-    # 语音播报的正确姿势: 宿主会自动把 chat 通道文字 TTS 播放(官方 short_tts_line
-    # 契约), 插件只需保证文本是 TTS-friendly 短句(见 TTSClient), 无需推音频数据。
+    # 宿主不支持 audio/video parts；语音播报只保证文本是 TTS 短句。
 
     async def help_doc(self, title: str, image_bytes: bytes,
                        text: Optional[str] = None) -> None:
@@ -318,22 +339,26 @@ class PushSender:
 
     async def _push(self, parts: List[dict],
                     visibility: Optional[List[str]] = None,
-                    ai_behavior: str = "blind") -> None:
-        # 注意：SDK 的 push_message 是同步方法（返回回执对象，不是协程），不能 await。
-        # 之前写成 await self.plugin.push_message(...) 会抛
-        # "TypeError: object dict can't be used in 'await' expression"。
-        #
-        # target_lanlan：多猫娘(多角色)环境下不带目标角色名, 宿主 _get_session_manager("")
-        # 拿不到会话, 多会话时 fallback 也为空 → 推送会被宿主直接丢弃(lifekit/neko_live
-        # 都显式带 target_lanlan)。解析优先级: ctx 当前角色 → 环境变量 → 无(单角色兜底)。
+                    ai_behavior: str = "blind") -> bool:
+        # push_message 是同步方法；多角色环境必须带 target_lanlan。
         target = self._resolve_target_lanlan()
-        self.plugin.push_message(
-            source=self.source,
-            parts=parts,
-            visibility=visibility or ["chat", "hud"],
-            ai_behavior=ai_behavior,
-            target_lanlan=target or None,
-        )
+        try:
+            receipt = self.plugin.push_message(
+                source=self.source,
+                parts=parts,
+                visibility=visibility or ["chat", "hud"],
+                ai_behavior=ai_behavior,
+                target_lanlan=target or None,
+            )
+            if inspect.isawaitable(receipt):
+                receipt = await receipt
+        except Exception as exc:
+            log.warning("推送调用失败: %s", type(exc).__name__)
+            return False
+        if self._receipt_ok(receipt):
+            return True
+        log.warning("推送回执拒绝本次消息: behavior=%s", ai_behavior)
+        return False
 
     def _resolve_target_lanlan(self) -> str:
         """解析推送目标角色名(猫娘名)。

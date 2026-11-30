@@ -16,8 +16,7 @@ def test_plugin_manifest_declares_expected_entrypoint_and_runtime():
     manifest = _manifest()
 
     assert manifest["plugin"]["id"] == "neko_arcade"
-    # 清单规范写法是 plugin.plugins.<id>:Class；宿主对外部安装会规范化为 plugins.<id>:Class，
-    # 挂载进宿主树后 plugin.toml 可能被 sync 改写，两种形态都接受。
+    # plugin.toml 可能被 sync 改写，两种清单形态都接受。
     assert manifest["plugin"]["entry"] in {
         "plugin.plugins.neko_arcade:NekoArcadePlugin",
         "plugins.neko_arcade:NekoArcadePlugin",

@@ -227,8 +227,7 @@ def test_split_help_intent() -> None:
     assert split_help_intent("帮助") == ""
     assert split_help_intent("修仙帮助", strip_words=("修仙",)) == ""
     assert split_help_intent("修仙帮助 战斗", strip_words=("修仙",)) == "战斗"
-    # 游戏名/触发词由调用方传入剥离(brain 传游戏名 + keywords.json);
-    # 不传时保留原文, 由调用方自行处理
+    # 调用方剥离游戏名/触发词；不传时保留原文。
     assert split_help_intent("修仙帮助") == "修仙"
     assert split_help_intent("修仙纳戒帮助", strip_words=("修仙",)) == "纳戒"
     assert split_help_intent("怎么玩") == ""
