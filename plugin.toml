@@ -10,7 +10,7 @@ keywords = ["game", "游戏", "小游戏", "mini-games", "fun", "play", "玩", "
             "中国象棋", "四子棋", "围棋", "国际象棋", "西洋棋",
             "钓鱼", "海龟汤", "猜硬币", "俄罗斯轮盘", "人生重开", "修仙", "塔罗牌",
             "猫猫进化", "历史上的今天"]
-version = "0.7.0"
+version = "0.7.1"
 entry = "plugin.plugins.neko_arcade:NekoArcadePlugin"
 
 [plugin.author]
@@ -34,14 +34,23 @@ enabled = true
 [permissions.require."system.network:connect"]
 reason = "按需下载外置素材、查询历史事件，并调用用户配置的独立 LLM。"
 
-[permissions.require."system.filesystem:read"]
+[permissions.require."system.fs:read"]
 reason = "读取用户主动上传的图库和插件缓存素材。"
 
-[permissions.require."system.filesystem:write"]
+[permissions.require."system.fs:write"]
 reason = "写入插件私有存档、图库、帮助图和缓存。"
 
 [permissions.require."system.process:spawn"]
 reason = "调用本机浏览器把帮助和结果数据渲染成 PNG。"
+
+[permissions.require."system.env:read"]
+reason = "读取可选的素材源、渲染器路径和运行开关环境变量；不读取无关环境变量。"
+
+[permissions.require."plugin_sdk.models:invoke"]
+reason = "用户配置独立 LLM 后，为游戏生成剧情、文案、帮助与陪伴台词。"
+
+[permissions.require."plugin_sdk.main_agent.messages:push"]
+reason = "通过宿主官方 push_message 通道发送结果并注入猫娘上下文。"
 
 [plugin.ui]
 enabled = true

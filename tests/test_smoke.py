@@ -80,9 +80,12 @@ def test_plugin_manifest_declares_capability_permissions():
     require = manifest["permissions"]["require"]
     for capability in (
         "system.network:connect",
-        "system.filesystem:read",
-        "system.filesystem:write",
+        "system.fs:read",
+        "system.fs:write",
         "system.process:spawn",
+        "system.env:read",
+        "plugin_sdk.models:invoke",
+        "plugin_sdk.main_agent.messages:push",
     ):
         assert require[capability]["reason"], f"{capability} 需要说明用途"
 
