@@ -142,6 +142,37 @@ def test_llm_key_is_not_reused_after_endpoint_changes() -> None:
     assert "api_key_enc" not in changed_provider
 
 
+def test_save_ui_settings_keeps_whitelisted_fields():
+    class _Cfg:
+        def __init__(self):
+            self.saved = None
+            self.cfg = {"ui": {"version": "classic", "motion": True}}
+
+        def load_main_config(self):
+            return dict(self.cfg)
+
+        def save_main_config(self, cfg):
+            self.saved = cfg
+
+    async def run(payload):
+        cfg = _Cfg()
+        plugin = object.__new__(NekoArcadePlugin)
+        plugin.logger = logging.getLogger("test")
+        plugin.rt = SimpleNamespace(cfg_mgr=cfg)
+        await plugin.entry_save_ui_settings(settings=payload)
+        return cfg.saved["ui"]
+
+    saved = asyncio.run(run({
+        "version": "fresh", "theme": "dark", "motion": False,
+        "density": "compact", "evil": "drop-me",
+    }))
+    assert saved == {
+        "version": "fresh", "theme": "dark", "motion": False,
+        "density": "compact",
+    }
+    assert "evil" not in saved
+
+
 @pytest.mark.skipif(not _REAL_SDK, reason="本地使用 conftest 假 SDK；CI 真 SDK 才运行")
 def test_real_sdk_instantiates_plugin_and_collects_public_entries(tmp_path) -> None:
     from plugin.core.context import PluginContext
@@ -157,6 +188,7 @@ def test_real_sdk_instantiates_plugin_and_collects_public_entries(tmp_path) -> N
     expected = {
         "startup", "shutdown", "list_games", "play_game", "game_status",
         "save_llm_config", "get_arcade_state", "upload_photo",
+        "save_ui_settings",
     }
     assert expected.issubset(entries)
     assert plugin.config_dir.exists()

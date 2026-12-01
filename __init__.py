@@ -460,6 +460,32 @@ class NekoArcadePlugin(NekoPluginBase):
                    "token_stats": token_stats, "main_config": main_config,
                    "runtime": self.rt.capabilities()})
 
+    @plugin_entry(id="save_ui_settings", name="保存界面设置",
+                  description="保存面板版本、主题和显示偏好。",
+                  input_schema={"type": "object", "properties": {
+                      "settings": {"type": "object", "description": "界面偏好"},
+                  }, "required": ["settings"]},
+                  metadata={"agent_hidden": True})
+    async def entry_save_ui_settings(self, settings: dict = None, **_) -> Any:
+        if not self.rt:
+            return Err(SdkError("猫娘小游戏还没准备好"))
+        raw = settings if isinstance(settings, dict) else {}
+        clean = {}
+        if raw.get("version") in ("classic", "fresh"):
+            clean["version"] = raw["version"]
+        if raw.get("theme") in ("light", "dark"):
+            clean["theme"] = raw["theme"]
+        if isinstance(raw.get("motion"), bool):
+            clean["motion"] = raw["motion"]
+        if raw.get("density") in ("comfortable", "compact"):
+            clean["density"] = raw["density"]
+        cfg = self.rt.cfg_mgr.load_main_config()
+        ui = cfg.get("ui") if isinstance(cfg.get("ui"), dict) else {}
+        ui = {**ui, **clean}
+        cfg["ui"] = ui
+        self.rt.cfg_mgr.save_main_config(cfg)
+        return Ok({"ui": ui})
+
     @llm_tool(
         name="play_game",
         description=(

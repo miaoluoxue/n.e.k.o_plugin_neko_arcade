@@ -578,6 +578,245 @@ button:focus-visible, .chip:focus-visible{
   .hero p{font-size:12px}
   .hero-art{display:none}
 }
+
+/* ===== UI v2: 清爽版 ===== */
+body[data-ui="v2"]{
+  --v2-page:#f5faff; --v2-card:rgba(255,255,255,.96); --v2-line:#e7f0fb;
+  --v2-soft:#7c90a8; --v2-tile:#ffffff;
+  background:
+    radial-gradient(760px 440px at 10% -6%,rgba(190,226,255,.55),transparent 62%),
+    radial-gradient(620px 380px at 94% 4%,rgba(206,211,255,.42),transparent 64%),
+    linear-gradient(180deg,#f8fcff 0%,#eef7ff 100%);
+}
+[data-theme="dark"] body[data-ui="v2"]{
+  --v2-page:#0b1422; --v2-card:rgba(21,31,46,.96); --v2-line:#24344a;
+  --v2-soft:#9db0c9; --v2-tile:#151f2e;
+  background:
+    radial-gradient(760px 440px at 10% -6%,rgba(45,90,150,.22),transparent 62%),
+    radial-gradient(620px 380px at 94% 4%,rgba(80,70,150,.18),transparent 64%),
+    linear-gradient(180deg,#0d1726 0%,#0a1220 100%);
+}
+body[data-ui="v2"]::before{opacity:.22}
+body[data-ui="v2"] .main{margin-left:96px;padding:22px 26px 0;gap:16px;min-height:100vh}
+body[data-ui="v2"] .rail{
+  width:96px;background:rgba(255,255,255,.72);border-right:1px solid rgba(220,232,247,.9);
+  padding-top:20px;
+}
+[data-theme="dark"] body[data-ui="v2"] .rail{background:rgba(18,27,41,.78);border-right-color:#233248}
+body[data-ui="v2"] .rail-nav{margin-top:30px;gap:18px}
+body[data-ui="v2"] .rail-item{width:72px;font-size:11.5px}
+body[data-ui="v2"] .rail-item.active .rail-ico{
+  background:#e8f3ff;color:#2f8cf0;box-shadow:0 8px 18px -16px rgba(47,140,240,.85);
+}
+body[data-ui="v2"] .rail-item[data-nav="games"] .rail-ico{color:#2f8cf0}
+body[data-ui="v2"] .rail-item[data-nav="settings"] .rail-ico{color:#8b7ff0}
+body[data-ui="v2"] .rail-item.active[data-nav="settings"] .rail-ico{background:#f1eeff;color:#8b7ff0}
+[data-theme="dark"] body[data-ui="v2"] .rail-item.active .rail-ico{background:rgba(76,157,255,.16);color:#6fb0ff}
+[data-theme="dark"] body[data-ui="v2"] .rail-item.active[data-nav="settings"] .rail-ico{background:rgba(139,127,240,.18);color:#b1a6ff}
+
+body[data-ui="v2"] .hero{
+  min-height:0;padding:4px 6px 6px;border:0;border-radius:0;overflow:visible;
+  background:transparent;align-items:flex-start;box-shadow:none;
+}
+body[data-ui="v2"] .hero::before,
+body[data-ui="v2"] .hero-art,
+body[data-ui="v2"] .hero-paw,
+body[data-ui="v2"] .hero-ico{display:none}
+body[data-ui="v2"].in-settings .v2-paw{display:none}
+body[data-ui="v2"].in-settings .hero-ico{
+  display:grid;width:36px;height:36px;flex-basis:36px;border-radius:11px;
+  background:#f1eeff;border-color:#e6defc;color:#8b7ff0;
+}
+body[data-ui="v2"] .hero-copy{gap:2px}
+body[data-ui="v2"] .hero h1{font-size:30px;gap:11px;font-weight:800;letter-spacing:.01em}
+body[data-ui="v2"] .hero p{margin-top:5px;font-size:13px;color:#7489a4}
+[data-theme="dark"] body[data-ui="v2"] .hero p{color:#9db0c9}
+.v2-paw{display:none;width:40px;height:40px;flex:0 0 40px}
+.v2-paw img{width:100%;height:100%;display:block;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(60,120,200,.16))}
+body[data-ui="v2"] .v2-paw{display:block}
+body[data-ui="v2"] .hero-actions{gap:12px}
+body[data-ui="v2"] .status-pill{
+  height:38px;padding:0 16px;background:#effaf4;border-color:#ccefd9;color:#23955f;
+  box-shadow:0 8px 20px -18px rgba(34,150,100,.55);
+}
+body[data-ui="v2"] .status-pill i{background:#2bc47e;box-shadow:0 0 0 4px rgba(43,196,126,.14)}
+body[data-ui="v2"] .status-pill.off{background:#fff2f4;border-color:#f6d5dc;color:#c94a60}
+body[data-ui="v2"] .status-pill.off i{background:#e2586f;box-shadow:0 0 0 4px rgba(226,88,111,.13)}
+body[data-ui="v2"] .hero-count{color:#7489a4}
+body[data-ui="v2"] .manage-btn{
+  height:40px;border-radius:12px;background:var(--v2-tile);border-color:var(--v2-line);
+  color:#375071;box-shadow:0 8px 20px -20px rgba(40,80,140,.55);
+}
+[data-theme="dark"] body[data-ui="v2"] .manage-btn{background:var(--v2-tile);border-color:var(--v2-line);color:#c6d5e8}
+
+body[data-ui="v2"] .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+body[data-ui="v2"] .card{
+  flex-direction:row;align-items:stretch;gap:14px;min-height:188px;
+  padding:17px 15px 13px;border-radius:18px;border-color:var(--v2-line);
+  background:var(--v2-card);box-shadow:0 14px 32px -30px rgba(50,100,180,.45);
+  overflow:visible;
+}
+body[data-ui="v2"] .card:hover{transform:translateY(-2px);box-shadow:0 24px 40px -30px rgba(50,100,180,.5);border-color:#cfe4fb}
+body[data-ui="v2"] .card.off{opacity:.72}
+body[data-ui="v2"] .cover{
+  width:108px;height:108px;flex:0 0 108px;aspect-ratio:auto;align-self:center;
+  background:none;overflow:visible;
+}
+body[data-ui="v2"] .cover > img:not(.card-icon){display:none}
+body[data-ui="v2"] .cover img{transform:none}
+body[data-ui="v2"] .card:hover .cover img{transform:none}
+.card-icon{display:none}
+body[data-ui="v2"] .card-icon{
+  display:block;width:100%;height:100%;object-fit:contain;
+  filter:drop-shadow(0 10px 14px rgba(60,100,160,.15));
+  transition:transform .28s cubic-bezier(.22,1,.36,1);
+}
+body[data-ui="v2"] .card:hover .card-icon{transform:translateY(-3px) scale(1.03)}
+body[data-ui="v2"] .badge,
+body[data-ui="v2"] .power-btn,
+body[data-ui="v2"] .help-btn{display:none}
+body[data-ui="v2"] .menu-btn{
+  top:13px;right:13px;width:28px;height:28px;background:transparent;box-shadow:none;
+  color:#bdcde0;opacity:.6;transition:opacity .18s,background .18s,color .18s;
+}
+body[data-ui="v2"] .card:hover .menu-btn{opacity:1}
+body[data-ui="v2"] .menu-btn:hover{background:#f1f7ff;color:#5a86bd}
+[data-theme="dark"] body[data-ui="v2"] .menu-btn:hover{background:#1d2b40;color:#8fb8e8}
+body[data-ui="v2"] .card-body{padding:2px 0 0;gap:6px;justify-content:flex-start;flex:1;min-width:0}
+body[data-ui="v2"] .card-name{font-size:20px;line-height:1.3;font-weight:800;letter-spacing:.01em}
+body[data-ui="v2"] .card-desc{
+  font-size:12.5px;line-height:1.65;height:auto;min-height:41px;color:var(--v2-soft);
+  -webkit-line-clamp:2;
+}
+body[data-ui="v2"] .card-foot{margin-top:auto;padding-top:8px;gap:8px}
+body[data-ui="v2"] .state{font-size:12.5px;color:#93a6bf}
+body[data-ui="v2"] .state.on{color:#23955f}
+body[data-ui="v2"] .start-btn{
+  margin-left:auto;height:36px;padding:0 16px;border-radius:10px;font-size:12.5px;
+  background:linear-gradient(180deg,#4aa2ff,#2f8cf0);
+  box-shadow:0 10px 18px -12px rgba(47,140,240,.85);
+}
+body[data-ui="v2"] .start-btn.stop{background:#fff0f2;color:#d1435b;border:1px solid #f6c9d0;box-shadow:none}
+
+body[data-ui="v2"] .card.mascot{
+  flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;
+  padding:20px;background:rgba(255,255,255,.62);border:1.5px dashed #d4e5f8;box-shadow:none;
+}
+[data-theme="dark"] body[data-ui="v2"] .card.mascot{background:rgba(20,30,46,.55);border-color:#2b3d56}
+body[data-ui="v2"] .card.mascot > img{display:none}
+body[data-ui="v2"] .card.mascot:hover{transform:none;box-shadow:none;border-color:#b9d7f8}
+.mascot-paw{display:none;width:48px;height:48px;opacity:.92}
+.mascot-paw img{width:100%;height:100%;display:block;object-fit:contain}
+body[data-ui="v2"] .mascot-paw{display:block}
+body[data-ui="v2"] .mascot-paw img{
+  position:static;width:100%;height:100%;max-width:none;object-fit:contain;
+  filter:none;-webkit-mask-image:none;mask-image:none;
+}
+body[data-ui="v2"] .mascot-bubble{
+  position:static;max-width:none;padding:0;background:none;border:0;box-shadow:none;
+  color:#8ca1ba;font-size:17px;line-height:1.65;font-weight:700;letter-spacing:.02em;
+}
+[data-theme="dark"] body[data-ui="v2"] .mascot-bubble{background:none;border:0;color:#8ca1ba}
+
+body[data-ui="v2"] #gamesView{padding-bottom:0}
+body[data-ui="v2"] .resume{border-radius:14px;box-shadow:0 10px 26px -28px rgba(40,80,140,.5)}
+body[data-ui="v2"] .resume .thumb{width:64px;height:40px;flex-basis:64px}
+body[data-ui="v2"] .resume .thumb img{object-fit:contain;background:#fff}
+body[data-ui="v2"] .composer{
+  position:sticky;bottom:0;z-index:12;margin-top:auto;padding:26px 100px 12px 138px;
+  border:0;border-radius:0;box-shadow:none;
+  background:linear-gradient(180deg,rgba(245,250,255,0) 0%,rgba(245,250,255,.9) 24%,var(--v2-page) 60%);
+  gap:9px;
+}
+[data-theme="dark"] body[data-ui="v2"] .composer{
+  background:linear-gradient(180deg,rgba(11,20,34,0) 0%,rgba(11,20,34,.9) 24%,var(--v2-page) 60%);
+}
+.composer-mascot{display:none}
+body[data-ui="v2"] .composer-mascot{
+  display:block;position:absolute;left:2px;bottom:6px;width:130px;height:152px;
+  object-fit:contain;object-position:bottom center;pointer-events:none;
+  filter:drop-shadow(0 16px 22px rgba(60,90,150,.16));
+  -webkit-mask-image:linear-gradient(180deg,#000 76%,transparent 98%);
+  mask-image:linear-gradient(180deg,#000 76%,transparent 98%);
+}
+body[data-ui="v2"] .composer-row{
+  gap:10px;padding:6px 6px 6px 18px;border:1px solid var(--v2-line);border-radius:16px;
+  background:var(--v2-tile);box-shadow:0 16px 36px -32px rgba(40,80,140,.6);
+}
+body[data-ui="v2"] .composer-ava{display:none}
+body[data-ui="v2"] .composer-input{
+  height:48px;border:0;background:transparent;padding:0 6px;font-size:14px;
+}
+body[data-ui="v2"] .composer-input:focus{box-shadow:none;background:transparent}
+body[data-ui="v2"] .send-btn{height:48px;padding:0 27px;border-radius:12px;font-size:14px}
+body[data-ui="v2"] .chips{padding-left:4px;gap:10px}
+body[data-ui="v2"] .chip{
+  height:36px;padding:0 16px;border-radius:999px;background:var(--v2-tile);
+  border-color:var(--v2-line);color:#5b7392;box-shadow:0 8px 18px -20px rgba(40,80,140,.55);
+}
+body[data-ui="v2"] .chip svg{color:#4a9cf5}
+.chip-art{display:none;width:22px;height:22px;object-fit:contain;margin-right:-1px}
+body[data-ui="v2"] .chip .chip-svg{display:none}
+body[data-ui="v2"] .chip-art{display:block}
+
+/* v2 外观设置 */
+.appearance-panel{grid-column:1/-1}
+.version-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:4px 0 6px}
+.version-card{
+  display:flex;flex-direction:column;gap:7px;text-align:left;padding:11px;
+  border:1.5px solid var(--line);border-radius:14px;background:var(--panel-2);
+  cursor:pointer;font:inherit;color:var(--ink);transition:border-color .18s,background .18s,box-shadow .18s,transform .18s;
+}
+.version-card:hover{transform:translateY(-1px);border-color:var(--accent-border)}
+.version-card.on{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 14px 28px -26px rgba(47,140,240,.75)}
+.vp-preview{display:block;height:60px;border-radius:10px;border:1px solid var(--line-2);position:relative;overflow:hidden;background:#fff}
+.vp-classic{background:linear-gradient(110deg,#dcebff,#efe7ff)}
+.vp-classic::before{content:"";position:absolute;left:7px;right:7px;top:7px;height:16px;border-radius:5px;background:rgba(255,255,255,.65)}
+.vp-classic::after{content:"";position:absolute;left:7px;right:7px;top:28px;bottom:7px;border-radius:6px;background:repeating-linear-gradient(90deg,#fff 0 23%,transparent 23% 25%)}
+.vp-fresh{background:#f3f9ff}
+.vp-fresh::before{content:"";position:absolute;left:0;top:0;bottom:0;width:16px;background:#e9f4ff;border-right:1px solid #dcebfb}
+.vp-fresh::after{content:"";position:absolute;left:23px;right:7px;top:8px;bottom:8px;border-radius:5px;background:repeating-linear-gradient(0deg,#fff 0 44%,transparent 44% 48%),repeating-linear-gradient(90deg,#fff 0 46%,transparent 46% 51%);box-shadow:inset 0 0 0 1px #e2eefb}
+.vp-name{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800}
+.vp-name em{font-style:normal;font-size:10px;font-weight:800;color:var(--blue);background:rgba(47,140,240,.12);border-radius:6px;padding:1px 5px}
+.vp-desc{font-size:11.5px;line-height:1.5;color:var(--ink-3)}
+.pref-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--line-2)}
+.pref-row b{display:block;font-size:13px;font-weight:700;color:var(--ink)}
+.pref-row small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink-3)}
+.pref-row select{height:34px;min-width:112px;border-radius:9px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);padding:0 10px;font:inherit;font-size:12.5px}
+.switch{position:relative;flex:0 0 auto;width:46px;height:26px;border-radius:999px;border:0;background:#d7e4f3;cursor:pointer;transition:background .2s}
+.switch::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(30,60,110,.25);transition:transform .2s}
+.switch.on{background:var(--blue)}
+.switch.on::after{transform:translateX(20px)}
+[data-theme="dark"] .switch{background:#2a3a50}
+
+body.no-motion *,body.no-motion *::before,body.no-motion *::after{
+  animation:none!important;transition:none!important;
+}
+body[data-ui="v2"].dense .grid{gap:10px}
+body[data-ui="v2"].dense .card{min-height:164px;padding:12px 12px 10px;gap:10px}
+body[data-ui="v2"].dense .cover{width:86px;height:86px;flex-basis:86px}
+body[data-ui="v2"].dense .card-name{font-size:18px}
+body[data-ui="v2"].dense .card-desc{font-size:12px;min-height:36px}
+
+@media (max-width:1420px){
+  body[data-ui="v2"] .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:1080px){
+  body[data-ui="v2"] .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body[data-ui="v2"] .composer{padding-left:118px}
+  body[data-ui="v2"] .composer-mascot{width:108px;height:132px;left:0}
+  .version-pick{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  body[data-ui="v2"] .rail{width:76px}
+  body[data-ui="v2"] .main{margin-left:76px;padding:16px 14px 0}
+  body[data-ui="v2"] .grid{grid-template-columns:1fr}
+  body[data-ui="v2"] .hero h1{font-size:25px}
+  body[data-ui="v2"] .v2-paw{width:32px;height:32px;flex-basis:32px}
+  body[data-ui="v2"] .composer{padding:18px 0 8px}
+  body[data-ui="v2"] .composer-mascot{display:none}
+  body[data-ui="v2"] .chips{padding-left:0}
+}
 </style>
 </head>
 <body>
@@ -595,6 +834,7 @@ button:focus-visible, .chip:focus-visible{
     </button>
   </nav>
   <div class="rail-foot">
+    <button class="rail-btn" id="uiBtn" title="切换界面版本" onclick="toggleUiVersion()">V1</button>
     <button class="rail-btn" id="themeBtn" title="切换主题" onclick="toggleTheme()"></button>
   </div>
 </aside>
@@ -606,7 +846,7 @@ button:focus-visible, .chip:focus-visible{
     <svg class="hero-paw p1" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15.4" rx="4.4" ry="3.6"/><ellipse cx="5.8" cy="10.2" rx="1.9" ry="2.3"/><ellipse cx="10" cy="7" rx="1.9" ry="2.3"/><ellipse cx="14.6" cy="7" rx="1.9" ry="2.3"/><ellipse cx="18.6" cy="10.2" rx="1.9" ry="2.3"/></svg>
     <svg class="hero-paw p2" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15.4" rx="4.4" ry="3.6"/><ellipse cx="5.8" cy="10.2" rx="1.9" ry="2.3"/><ellipse cx="10" cy="7" rx="1.9" ry="2.3"/><ellipse cx="14.6" cy="7" rx="1.9" ry="2.3"/><ellipse cx="18.6" cy="10.2" rx="1.9" ry="2.3"/></svg>
     <div class="hero-copy">
-      <h1><span class="hero-ico" id="heroIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.1 20 7.6v8.8L12 20.9 4 16.4V7.6z"/><path d="m4 7.6 8 4.5 8-4.5M12 12.1v8.8"/></svg></span><span id="mainTitle">全部游戏</span></h1>
+      <h1><span class="v2-paw" aria-hidden="true"><img src="ui/paw.webp" alt=""></span><span class="hero-ico" id="heroIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.1 20 7.6v8.8L12 20.9 4 16.4V7.6z"/><path d="m4 7.6 8 4.5 8-4.5M12 12.1v8.8"/></svg></span><span id="mainTitle">全部游戏</span></h1>
       <p id="mainSub">和猫娘一起，开启今天的小冒险。</p>
     </div>
     <div class="hero-actions">
@@ -626,6 +866,8 @@ button:focus-visible, .chip:focus-visible{
     <div class="resume" id="resumeStrip"></div>
     <div class="grid" id="gameGrid"></div>
     <div class="composer">
+      <img class="composer-mascot" src="img/mascot.webp" alt="" aria-hidden="true"
+           onerror="this.style.display='none'">
       <div class="composer-row">
         <img class="composer-ava" id="composerAva" src="img/avatar.webp" alt=""
              onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src='img/logo-icon.png'}">
@@ -643,6 +885,37 @@ button:focus-visible, .chip:focus-visible{
 
   <section class="view" id="llmSection">
     <div class="settings-wrap">
+      <div class="panel appearance-panel">
+        <div class="panel-head"><h3>面板外观</h3><span class="note">切换后自动保存</span></div>
+        <p class="panel-sub">两套界面随时切换。设置写入插件数据目录，重启宿主或换设备后也会恢复。</p>
+        <div class="version-pick">
+          <button class="version-card" data-version="classic" onclick="setUiVersion('classic')">
+            <span class="vp-preview vp-classic" aria-hidden="true"></span>
+            <span class="vp-name">经典版 <em>V1</em></span>
+            <span class="vp-desc">大图横幅 + 宽封面卡片，氛围感更强。</span>
+          </button>
+          <button class="version-card" data-version="fresh" onclick="setUiVersion('fresh')">
+            <span class="vp-preview vp-fresh" aria-hidden="true"></span>
+            <span class="vp-name">清爽版 <em>V2</em></span>
+            <span class="vp-desc">图标卡片 + 底部输入区，信息更集中。</span>
+          </button>
+        </div>
+        <div class="pref-row">
+          <span><b>深色模式</b><small>夜间聊天时降低亮度</small></span>
+          <button class="switch" id="themeSwitch" onclick="toggleTheme()" aria-label="切换深色模式"></button>
+        </div>
+        <div class="pref-row">
+          <span><b>界面动效</b><small>卡片入场、悬浮和按钮过渡</small></span>
+          <button class="switch" id="motionSwitch" onclick="toggleMotion()" aria-label="切换界面动效"></button>
+        </div>
+        <div class="pref-row">
+          <span><b>卡片密度</b><small>一屏显示更多游戏或更舒展</small></span>
+          <select id="densitySel" onchange="setDensity(this.value)">
+            <option value="comfortable">舒适</option>
+            <option value="compact">紧凑</option>
+          </select>
+        </div>
+      </div>
       <div class="panel">
         <div class="panel-head"><h3>LLM 配置</h3></div>
         <p class="panel-sub">配置猫娘对话用的大模型。留空会自动降级：宿主 LLM → 本地模型 → 模板台词。保存后需重启插件生效。</p>
@@ -714,6 +987,118 @@ let state = { games:[], statuses:{}, brain:{}, started:false, enabled_count:0 };
 let currentView = 'games';
 let lastHtml = '';
 let nkDismissed = null;
+
+/* ── UI 版本与偏好 ─────────────────────────────────── */
+const UI_KEY = 'neko_arcade_ui_v1';
+const UI_DEFAULTS = { version:'classic', theme:'light', motion:true, density:'comfortable' };
+let uiPrefs = Object.assign({}, UI_DEFAULTS);
+let _uiHydrated = false;
+let _uiSaveTimer = 0;
+
+function normalizeUiPrefs(raw) {
+  var p = Object.assign({}, UI_DEFAULTS);
+  if (raw && typeof raw === 'object') {
+    if (raw.version === 'fresh' || raw.version === 'classic') p.version = raw.version;
+    if (raw.theme === 'dark' || raw.theme === 'light') p.theme = raw.theme;
+    if (typeof raw.motion === 'boolean') p.motion = raw.motion;
+    if (raw.density === 'compact' || raw.density === 'comfortable') p.density = raw.density;
+  }
+  return p;
+}
+
+function persistUiPrefs() {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(uiPrefs));
+    localStorage.setItem('neko_arcade_theme_v2', uiPrefs.theme);
+  } catch (e) {}
+}
+
+function applyUiPrefs(opts) {
+  var silent = !!(opts && opts.silent);
+  document.body.setAttribute('data-ui', uiPrefs.version === 'fresh' ? 'v2' : 'v1');
+  document.documentElement.setAttribute('data-theme', uiPrefs.theme === 'dark' ? 'dark' : 'light');
+  document.body.classList.toggle('no-motion', !uiPrefs.motion);
+  document.body.classList.toggle('dense', uiPrefs.density === 'compact');
+  var tb = document.getElementById('themeBtn');
+  if (tb) tb.innerHTML = uiPrefs.theme === 'light' ? SUN_ICO : MOON_ICO;
+  var inp = document.getElementById('cmdInput');
+  if (inp) inp.placeholder = uiPrefs.version === 'fresh'
+    ? '想玩什么？输入游戏名，猫娘陪你开一局'
+    : '想玩什么？输入「钓鱼」，或点击上方游戏开始';
+  updateAppearanceUI();
+  if (!silent) persistUiPrefs();
+}
+
+function updateAppearanceUI() {
+  var ub = document.getElementById('uiBtn');
+  if (ub) {
+    ub.textContent = uiPrefs.version === 'fresh' ? 'V2' : 'V1';
+    ub.title = uiPrefs.version === 'fresh' ? '当前：清爽版，点击切回经典版' : '当前：经典版，点击切换到清爽版';
+  }
+  document.querySelectorAll('.version-card').forEach(function(el) {
+    var on = el.getAttribute('data-version') === uiPrefs.version;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var ts = document.getElementById('themeSwitch');
+  if (ts) { ts.classList.toggle('on', uiPrefs.theme === 'dark'); ts.setAttribute('aria-pressed', uiPrefs.theme === 'dark' ? 'true' : 'false'); }
+  var ms = document.getElementById('motionSwitch');
+  if (ms) { ms.classList.toggle('on', uiPrefs.motion); ms.setAttribute('aria-pressed', uiPrefs.motion ? 'true' : 'false'); }
+  var ds = document.getElementById('densitySel');
+  if (ds) ds.value = uiPrefs.density;
+}
+
+function saveUiSettings() {
+  clearTimeout(_uiSaveTimer);
+  _uiSaveTimer = setTimeout(function() {
+    callEntry('save_ui_settings', { settings: {
+      version: uiPrefs.version, theme: uiPrefs.theme,
+      motion: uiPrefs.motion, density: uiPrefs.density
+    }}).then(function(r) {
+      if (r && r.ok === false) console.warn('save_ui_settings failed:', r.error || '');
+    });
+  }, 260);
+}
+
+function setUiVersion(version) {
+  uiPrefs.version = (version === 'fresh') ? 'fresh' : 'classic';
+  _uiHydrated = true;
+  applyUiPrefs();
+  saveUiSettings();
+  showToast(uiPrefs.version === 'fresh' ? '已切换到清爽版' : '已切换到经典版');
+}
+
+function toggleUiVersion() {
+  setUiVersion(uiPrefs.version === 'fresh' ? 'classic' : 'fresh');
+}
+
+function toggleMotion() {
+  uiPrefs.motion = !uiPrefs.motion;
+  _uiHydrated = true;
+  applyUiPrefs();
+  saveUiSettings();
+}
+
+function setDensity(value) {
+  uiPrefs.density = (value === 'compact') ? 'compact' : 'comfortable';
+  _uiHydrated = true;
+  applyUiPrefs();
+  saveUiSettings();
+}
+
+function hydrateUiFromState() {
+  if (_uiHydrated) return;
+  var main = (state && state.main_config) || {};
+  var cfg = (main && main.config) || {};
+  var ui = cfg.ui;
+  if (ui && typeof ui === 'object') {
+    uiPrefs = normalizeUiPrefs(ui);
+    _uiHydrated = true;
+    applyUiPrefs();
+    return;
+  }
+  if (main && typeof main === 'object' && Object.keys(main).length) _uiHydrated = true;
+}
 
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -815,6 +1200,7 @@ function coverSrc(g) {
   if (g.cover) return g.cover;
   return (window.NK_COVER_BASE || 'covers/') + g.id + '.webp';
 }
+function iconSrc(g) { return 'icons/' + g.id + '.webp'; }
 window.NK_COVER_BASE = window.NK_COVER_BASE || 'covers/';
 window.nkCoverMissing = function(img) {
   var gid = img.getAttribute('data-gid') || '';
@@ -832,6 +1218,7 @@ window.nkCoverMissing = function(img) {
 
 /* ── render ────────────────────────────────────────── */
 function render() {
+  hydrateUiFromState();
   var gs = state.games || [];
   var started = !!state.started;
   var statusText = document.getElementById('statusText');
@@ -888,10 +1275,11 @@ function renderGames() {
     html += '<article class="card' + (en ? '' : ' off') + '" style="--i:' + idx + '" data-id="' + esc(g.id) + '">'
       + '<div class="cover">'
       +   '<img src="' + esc(coverSrc(g)) + '" data-gid="' + esc(g.id) + '" alt="" loading="lazy" style="object-position:center ' + (COVER_POS[g.id] != null ? COVER_POS[g.id] : 40) + '%" onerror="nkCoverMissing(this)">'
+      +   '<img class="card-icon" src="' + esc(iconSrc(g)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
       +   (badge ? '<span class="badge">' + esc(badge) + '</span>' : '')
       +   '<button class="icon-circle power-btn' + (en ? ' on' : '') + '" title="' + (en ? '停用' : '启用') + '" onclick="toggleGame(\'' + esc(g.id) + '\',' + (en ? 'false' : 'true') + ')">' + ICON.power + '</button>'
-      +   '<button class="icon-circle menu-btn" title="更多" onclick="' + (g.has_panel ? 'openDrawer' : 'showHelp') + '(\'' + esc(g.id) + '\')">' + ICON.dots + '</button>'
       + '</div>'
+      + '<button class="icon-circle menu-btn" title="更多" onclick="' + (g.has_panel ? 'openDrawer' : 'showHelp') + '(\'' + esc(g.id) + '\')">' + ICON.dots + '</button>'
       + '<div class="card-body">'
       +   '<div class="card-name">' + esc(g.name || g.id) + '</div>'
       +   '<div class="card-desc">' + esc(g.description || '') + '</div>'
@@ -905,7 +1293,8 @@ function renderGames() {
       + '</div></article>';
   });
   html += '<article class="card mascot" onclick="focusCmd()" title="想聊聊吗">'
-    + '<span class="mascot-bubble">想聊聊吗？<br>和我说说你想玩的小游戏吧！</span>'
+    + '<span class="mascot-paw" aria-hidden="true"><img src="ui/paw.webp" alt=""></span>'
+    + '<span class="mascot-bubble">想玩什么？<br>和猫娘说一声吧。</span>'
     + '<img src="img/mascot.webp" alt="" onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'img/yui-hero.webp\'}">'
     + '</article>';
   if (html !== lastHtml) { grid.innerHTML = html; lastHtml = html; }
@@ -924,7 +1313,10 @@ function renderHints() {
   var defs = [['boardgame','下棋'],['fishing','钓鱼'],['soupbubble','海龟汤']];
   var html = defs.map(function(d) {
     var cmd = cmdFor(d[0], d[1]);
-    return '<span class="chip" onclick="quickCmd(\'' + escAttr(cmd) + '\')">' + ico(d[0]) + esc(d[1]) + '</span>';
+    return '<span class="chip" onclick="quickCmd(\'' + escAttr(cmd) + '\')">'
+      + '<span class="chip-svg">' + ico(d[0]) + '</span>'
+      + '<img class="chip-art" src="' + esc(iconSrc({id:d[0]})) + '" alt="">'
+      + esc(d[1]) + '</span>';
   }).join('');
   html += '<span class="chip" onclick="quickCmd(\'帮助\')">' + ICON.dots + '更多玩法</span>';
   el.innerHTML = html;
@@ -967,6 +1359,7 @@ window.nkDismissResume = function(id) { nkDismissed = id; mountResume(); };
 function switchNav(name) {
   var settings = (name === 'llmcfg' || name === 'settings');
   currentView = settings ? 'settings' : 'games';
+  document.body.classList.toggle('in-settings', settings);
   document.querySelectorAll('.rail-item').forEach(function(b) {
     b.classList.toggle('active', b.getAttribute('data-nav') === (settings ? 'settings' : 'games'));
   });
@@ -1372,20 +1765,26 @@ function quickCmd(cmd) {
 
 /* ── theme ─────────────────────────────────────────── */
 function applyTheme(t) {
-  var mode = (t === 'dark') ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', mode);
-  var tb = document.getElementById('themeBtn');
-  if (tb) tb.innerHTML = mode === 'light' ? SUN_ICO : MOON_ICO;
-  try { localStorage.setItem('neko_arcade_theme_v2', mode); } catch (e) {}
+  uiPrefs.theme = (t === 'dark') ? 'dark' : 'light';
+  _uiHydrated = true;
+  applyUiPrefs();
+  saveUiSettings();
 }
 function toggleTheme() {
-  var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-  applyTheme(cur === 'light' ? 'dark' : 'light');
+  applyTheme(uiPrefs.theme === 'dark' ? 'light' : 'dark');
 }
 (function() {
-  var t = 'light';
-  try { t = localStorage.getItem('neko_arcade_theme_v2') || 'light'; } catch (e) {}
-  applyTheme(t);
+  var saved = null;
+  try { saved = localStorage.getItem(UI_KEY); } catch (e) {}
+  if (saved) {
+    try { uiPrefs = normalizeUiPrefs(JSON.parse(saved)); } catch (e) {}
+  } else {
+    try {
+      var t = localStorage.getItem('neko_arcade_theme_v2');
+      if (t === 'dark' || t === 'light') uiPrefs.theme = t;
+    } catch (e) {}
+  }
+  applyUiPrefs({silent:true});
 })();
 
 /* ── boot ──────────────────────────────────────────── */
