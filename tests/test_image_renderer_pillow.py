@@ -12,8 +12,7 @@ import io
 import pytest
 from plugin.plugins.neko_arcade.adapters.image_renderer import ImageRenderer
 
-PIL = pytest.importorskip("PIL")
-from PIL import Image  # noqa: E402
+Image = pytest.importorskip("PIL.Image")
 
 
 def _open_png(data: bytes) -> Image.Image:
