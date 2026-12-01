@@ -13,16 +13,21 @@ import pytest
 from plugin.sdk.plugin import NekoPluginBase as _SdkBase
 
 ROOT = Path(__file__).resolve().parent.parent
-_SPEC = importlib.util.spec_from_file_location(
-    "plugin.plugins.neko_arcade.plugin_contract",
-    ROOT / "__init__.py",
-)
-assert _SPEC is not None and _SPEC.loader is not None
-_MODULE = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = _MODULE
-_SPEC.loader.exec_module(_MODULE)
-NekoArcadePlugin = _MODULE.NekoArcadePlugin
-SdkError = _MODULE.SdkError
+try:
+    # Market CI / neko-plugin check：优先使用宿主安装的源码别名。
+    from plugin.plugins.neko_arcade import NekoArcadePlugin, SdkError
+except (ImportError, AttributeError):
+    # 本地独立跑：conftest 只建了包链和假 SDK，需要执行真实 __init__.py。
+    _SPEC = importlib.util.spec_from_file_location(
+        "plugin.plugins.neko_arcade.plugin_contract",
+        ROOT / "__init__.py",
+    )
+    assert _SPEC is not None and _SPEC.loader is not None
+    _MODULE = importlib.util.module_from_spec(_SPEC)
+    sys.modules[_SPEC.name] = _MODULE
+    _SPEC.loader.exec_module(_MODULE)
+    NekoArcadePlugin = _MODULE.NekoArcadePlugin
+    SdkError = _MODULE.SdkError
 
 _REAL_SDK = getattr(_SdkBase, "__module__", "").startswith("plugin.sdk")
 
