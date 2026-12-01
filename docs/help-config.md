@@ -241,7 +241,7 @@ weapon armor trinket herb pill book gem misc help
 | `send_min_interval` | 90 | 两次发图最短间隔（秒），0 = 不限 |
 | `send_max_per_hour` | 6 | 每小时上限 |
 | `max_photos_per_day` | 50 | 每日上限 |
-| `auto_send_enabled` | false | 定时刷图开关（默认关，频率交给 LLM） |
+| `auto_send_enabled` | true | 定时刷图开关（默认开，可在配置关闭；频率仍受 LLM 上限约束） |
 
 被闸门拦下时，`send_photo` 工具返回 `ok:false + limited:true + retry_after`，
 LLM 看到就知道"刚发过"，不会连续刷图。

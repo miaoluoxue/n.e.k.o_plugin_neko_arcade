@@ -14,6 +14,19 @@
   面板同时用 localStorage 缓存，开屏不闪烁。
 - **游戏图标素材** — 11 个游戏改用透明背景的 3D 图标，卡片、底部
   快捷指令和占位卡统一使用；新增 `static/icons/` 与 `static/ui/`。
+- **插件品牌图标** — 市场图标、面板左侧徽章、头像回退和帮助图品牌统一
+  换成猫娘街机贴纸；规范命名为 `assets/icon.png` 与
+  `static/img/neko-arcade-icon.png`。
+
+### 修复
+
+- **喵图自动发图默认值** — 文档、配置和代码统一为默认开启，
+  可在 `auto_send_enabled` 里关闭。
+- **能力权限声明** — `plugin.toml` 补充联网、文件读写和浏览器渲染的
+  `permissions.require` 占位与用途说明，作者改为 miaoluoxue。
+- **旧路径说明** — `core/registry.py` 与 `core/runtime.py` 里的
+  `data/config/main/...` 统一改为实际的 `data/main/...`。
+- **本地假 SDK** — 装饰器改为只接受关键字参数，位置传参错误不再被吞掉。
 
 ### 安全
 

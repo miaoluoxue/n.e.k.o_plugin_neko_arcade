@@ -299,7 +299,7 @@ class NekoPhotoGame(GameAdapter):
     # ── 后台自动发图(on_tick, 走桥接) ─────
 
     async def on_tick(self, user_id: str) -> None:
-        """定时自动发图(默认**关闭**)。
+        """定时自动发图(默认**开启**，可配置关闭)。
 
         频率改由 LLM 决定: 猫娘通过 send_photo 工具自主想发就发, 插件只兜上限。
         需要"纯定时刷图"的玩法可在 config.json 里把 auto_send_enabled 打开。
@@ -385,7 +385,7 @@ class NekoPhotoGame(GameAdapter):
              "props": {"min": 1, "max": 60}, "help": "猫娘一小时内最多主动发几张"},
             {"label": "定时自动发图(可选)", "component": "Group"},
             {"field": "auto_send_enabled", "label": "启用定时自动发图", "component": "Switch",
-             "help": "默认关闭——频率交给猫娘(LLM)自己判断; 打开后按下面间隔定时发"},
+             "help": "默认开启——按下面间隔定时发; 关闭后频率交给猫娘(LLM)自己判断"},
             {"field": "auto_min_interval", "label": "最短间隔(秒)", "component": "InputNumber",
              "props": {"min": 30, "max": 1800}, "help": "定时发图的最短间隔"},
             {"field": "auto_max_interval", "label": "最长间隔(秒)", "component": "InputNumber",

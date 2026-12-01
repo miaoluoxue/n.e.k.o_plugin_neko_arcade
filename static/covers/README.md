@@ -84,7 +84,7 @@ static/
 | 格式 | webp / png |
 | 构图 | 头部居中，四周留 6% 余量（会被裁成圆） |
 
-缺失时回退 `static/img/logo-icon.png`。
+缺失时回退 `static/img/neko-arcade-icon.png`。
 
 ---
 

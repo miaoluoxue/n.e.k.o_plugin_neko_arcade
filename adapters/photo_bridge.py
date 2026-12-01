@@ -381,12 +381,12 @@ class PhotoBridge:
         """插件自带的默认图（猫娘图标/立绘）。
 
         **包体里不再带图片**：本地有就用本地（开发环境），没有就从素材源
-        首次运行下载补齐（`ui/icon.webp` / `panel/yui-hero.webp` / `panel/logo-icon.png`）。
+        首次运行下载补齐（`ui/icon.webp` / `panel/yui-hero.webp` / `panel/logo-icon.webp`）。
         """
         candidates = (
-            ("assets/icon.jpg", "ui/icon.webp"),
+            ("assets/icon.png", "ui/icon.webp"),
             ("static/img/yui-hero.webp", "panel/yui-hero.webp"),
-            ("static/img/logo-icon.png", "panel/logo-icon.webp"),
+            ("static/img/neko-arcade-icon.png", "panel/logo-icon.webp"),
         )
         try:
             from .asset_store import active_store

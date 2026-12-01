@@ -54,7 +54,7 @@ class GameRegistry:
         game._keywords = kws
         game._emotion_templates = gc.emotion_templates
         game._help_data = gc.help or {}       # 渲染桥接读它出帮助图(游戏不碰渲染)
-        # 恢复启停状态(从 data/config/main/games.json)
+        # 恢复启停状态(从 data/main/games.json)
         states = self.cfg_mgr.load_game_states()
         if isinstance(states, dict) and game.id in states:
             game.enabled = bool(states.get(game.id, True))
@@ -104,7 +104,7 @@ class GameRegistry:
                 count += 1
             except Exception as exc:
                 log.error("加载单文件 %s 失败: %s", fname, exc)
-        # 启动时把启停状态写入 data/config/main/games.json，保留已保存的开关。
+        # 启动时把启停状态写入 data/main/games.json，保留已保存的开关。
         try:
             states = self.cfg_mgr.load_game_states()
             if not isinstance(states, dict):
@@ -116,7 +116,7 @@ class GameRegistry:
                     changed = True
             if changed or not states:
                 self.cfg_mgr.save_game_states(states)
-            log.info("游戏启停状态已同步到 data/config/main/games.json (%d 个)", len(states))
+            log.info("游戏启停状态已同步到 data/main/games.json (%d 个)", len(states))
         except Exception as exc:
             log.warning("写入游戏启停状态失败: %s", exc)
         return count
@@ -145,7 +145,7 @@ class GameRegistry:
         if not game:
             return False
         game.enabled = enabled
-        # 持久化到 data/config/main/games.json
+        # 持久化到 data/main/games.json
         try:
             states = self.cfg_mgr.load_game_states()
             if not isinstance(states, dict):

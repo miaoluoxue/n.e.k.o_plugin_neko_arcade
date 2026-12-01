@@ -74,6 +74,39 @@ def test_entry_module_declares_neko_plugin_class():
     assert "@neko_plugin" in source
 
 
+def test_plugin_manifest_declares_capability_permissions():
+    manifest = _manifest()
+    assert manifest["plugin"]["author"]["name"] == "miaoluoxue"
+    require = manifest["permissions"]["require"]
+    for capability in (
+        "system.network:connect",
+        "system.filesystem:read",
+        "system.filesystem:write",
+        "system.process:spawn",
+    ):
+        assert require[capability]["reason"], f"{capability} 需要说明用途"
+
+
+def test_plugin_icon_assets_are_present_and_normalized():
+    """市场图标、面板徽章和空图库兜底图必须使用规范文件名。"""
+    from PIL import Image
+
+    assets = {
+        "assets/icon.png": (512, 512),
+        "static/img/neko-arcade-icon.png": (256, 256),
+    }
+    for rel, size in assets.items():
+        path = _ROOT / rel
+        assert path.is_file(), f"插件图标缺失: {rel}"
+        with Image.open(path) as image:
+            assert image.size == size
+            assert image.mode == "RGBA"
+
+    html = (_ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    assert "img/neko-arcade-icon.png" in html
+    assert "img/logo-icon.png" not in html
+
+
 def test_plugin_source_modules_compile():
     import ast
 

@@ -310,7 +310,7 @@ data/config/{game_id}/help.json     ← 游戏只提供**数据**, 视觉/排版
 | git | **不跟踪该目录**（.gitignore 排除 → 打包默认空图库） |
 | 只读安装位置 | 退化到宿主私有存储，保证上传/发图仍可用 |
 | 空库兜底 | 插件自带 `assets/icon.png`，图库为空也能出图 |
-| 发图频率 | 由 LLM 决定；插件闸门：`send_min_interval`/`send_max_per_hour`/`max_photos_per_day`；`auto_send_enabled` 定时刷图默认关 |
+| 发图频率 | 由 LLM 决定；插件闸门：`send_min_interval`/`send_max_per_hour`/`max_photos_per_day`；`auto_send_enabled` 定时刷图默认开（可在配置关闭） |
 
 ---
 
@@ -535,7 +535,7 @@ brain.handle_action (core/brain.py)
 | 帮助出图 | 官方 UI Kit token/类名 + 插件素材内联 + 宿主内置浏览器 + HTML 哈希缓存 |
 | 渲染桥接 | 游戏只给数据（`render_help` / `render_page` / `send_page`）；**禁止自绘**（CI 守卫） |
 | 图库 | `games/neko_photo/data/`（**不进 git**，打包默认空）；空库有自带图兜底 |
-| 发图频率 | LLM 决定，插件封顶（最短间隔 / 每小时 / 每日）；定时刷图默认关 |
+| 发图频率 | LLM 决定，插件封顶（最短间隔 / 每小时 / 每日）；定时刷图默认开（可在配置关闭） |
 | 情感模板 | `data/config/{game_id}/emotion.json`，游戏提供，大脑使用 |
 | 关键词 | `data/config/{game_id}/keywords.json`，游戏声明，`parse_input` 匹配 |
 | 情感渲染 | 三级渲染，LLM 优先，游戏模板次之，通用模板兜底 |

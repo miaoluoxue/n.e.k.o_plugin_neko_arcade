@@ -61,7 +61,8 @@ if not _installed:
             return True
 
     class NekoPluginBase:
-        pass
+        def __init__(self, ctx=None):
+            self.ctx = ctx
 
     _sdk_plugin = types.ModuleType("plugin.sdk.plugin")
     _sdk_plugin.Err = Err
@@ -69,17 +70,18 @@ if not _installed:
     _sdk_plugin.Ok = Ok
     _sdk_plugin.SdkError = SdkError
 
-    def _identity_decorator(*args, **_kwargs):
-        if len(args) == 1 and isinstance(args[0], type):
-            return args[0]
-
+    def _decorator(**_kwargs):
         def decorate(target):
             return target
 
         return decorate
 
-    for _name in ("lifecycle", "llm_tool", "message", "neko_plugin", "plugin_entry"):
-        setattr(_sdk_plugin, _name, _identity_decorator)
+    def _plugin_class(cls):
+        return cls
+
+    for _name in ("lifecycle", "llm_tool", "message", "plugin_entry"):
+        setattr(_sdk_plugin, _name, _decorator)
+    _sdk_plugin.neko_plugin = _plugin_class
 
     sys.modules["plugin.sdk"] = _sdk_pkg
     sys.modules["plugin.sdk.plugin"] = _sdk_plugin

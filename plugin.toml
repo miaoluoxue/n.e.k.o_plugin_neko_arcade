@@ -14,7 +14,7 @@ version = "0.6.2"
 entry = "plugin.plugins.neko_arcade:NekoArcadePlugin"
 
 [plugin.author]
-name = "N.E.K.O Team"
+name = "miaoluoxue"
 
 [plugin.sdk]
 recommended = ">=0.1.0,<0.2.0"
@@ -30,6 +30,18 @@ auto_start = false
 
 [plugin.store]
 enabled = true
+
+[permissions.require."system.network:connect"]
+reason = "按需下载外置素材、查询历史事件，并调用用户配置的独立 LLM。"
+
+[permissions.require."system.filesystem:read"]
+reason = "读取用户主动上传的图库和插件缓存素材。"
+
+[permissions.require."system.filesystem:write"]
+reason = "写入插件私有存档、图库、帮助图和缓存。"
+
+[permissions.require."system.process:spawn"]
+reason = "调用本机浏览器把帮助和结果数据渲染成 PNG。"
 
 [plugin.ui]
 enabled = true

@@ -452,7 +452,7 @@ self.plugin.push_message(..., target_lanlan=target or None)
 **正解**：**频率交给 LLM**（`send_photo` 工具想发就发），插件只兜上限：
 `send_min_interval`(90s) / `send_max_per_hour`(6) / `max_photos_per_day`(50)；
 被拦时返回 `ok:false + limited:true + retry_after`，LLM 看到就不会连环调用。
-定时刷图 `auto_send_enabled` **默认关闭**，需要时再开。
+定时刷图 `auto_send_enabled` **默认开启**，可在配置里关闭。
 
 ## 14. 配置坑：0 被 `or` 吞掉（新增）
 

@@ -6,10 +6,10 @@ token 逐字取自官方 UI Kit 样式表
 亮色 ``:root`` / 暗色 ``prefers-color-scheme: dark``。帮助图因此与官方托管 UI 同款长相。
 
 素材(全部来自插件自身, 离线可用, 渲染时以 data URI 内联):
-- ``assets/icon.jpg``            猫娘图标 → 头像
+- ``assets/icon.png``            猫娘小游戏图标 → 头像
 - ``assets/media/yui竖.webp``     汉服猫娘云海 → 整页背景
 - ``static/img/yui-hero.webp``   透明抠图 → 右下角立绘
-- ``static/img/logo-icon.png``   插件徽章 → 页脚品牌
+- ``static/img/neko-arcade-icon.png`` 插件徽章 → 页脚品牌
 """
 from __future__ import annotations
 
@@ -99,10 +99,10 @@ class AssetResolver:
 
     SPEC = {
         # key: (相对路径, 最大宽度, JPEG 质量 or None, 是否强制丢 alpha)
-        "avatar": ("assets/icon.jpg", 256, None, False),           # 猫娘图标 → 头像
+        "avatar": ("assets/icon.png", 256, None, False),           # 猫娘小游戏图标 → 头像
         "bg": ("assets/media/yui竖.webp", 820, 86, True),          # 整页背景(丢 alpha 转 JPEG)
         "mascot": ("static/img/yui-hero.webp", 320, None, False),  # 透明抠图 → 保留 alpha
-        "brand": ("static/img/logo-icon.png", 64, None, False),   # 页脚徽章
+        "brand": ("static/img/neko-arcade-icon.png", 64, None, False),  # 页脚徽章
     }
 
     def __init__(self, code_dir: str, cache_dir: str = ""):

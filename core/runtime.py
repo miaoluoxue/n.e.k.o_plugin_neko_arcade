@@ -342,7 +342,7 @@ class ArcadeRuntime:
         """主插件 LLM 接口：配置了 → 所有游戏走新 LLM；没配 → 宿主。
 
         (用户要求: 配置优先于宿主, 而不是宿主优先。)
-        配置来源: data/config/main/config.json 的 llm 段
+        配置来源: data/main/config.json 的 llm 段
         (兼容旧键: neko_arcade.llm_main_* 插件配置)。
         """
         if not self.brain:
