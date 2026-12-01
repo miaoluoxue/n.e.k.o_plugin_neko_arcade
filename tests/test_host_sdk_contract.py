@@ -179,7 +179,23 @@ def test_save_ui_settings_keeps_whitelisted_fields():
 
 
 @pytest.mark.skipif(not _REAL_SDK, reason="本地使用 conftest 假 SDK；CI 真 SDK 才运行")
-def test_real_sdk_instantiates_plugin_and_collects_public_entries(tmp_path) -> None:
+def test_real_sdk_instantiates_plugin_and_collects_public_entries(
+    tmp_path, monkeypatch,
+) -> None:
+    from utils.storage.layout import (
+        NEKO_STORAGE_ANCHOR_ROOT_ENV,
+        NEKO_STORAGE_SELECTED_ROOT_ENV,
+    )
+
+    storage_root = tmp_path / "storage"
+    monkeypatch.setenv(NEKO_STORAGE_SELECTED_ROOT_ENV, str(storage_root))
+    monkeypatch.setenv(NEKO_STORAGE_ANCHOR_ROOT_ENV, str(storage_root))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
+
+    # Import after redirecting platform storage so PluginContext cannot create
+    # the host's real N.E.K.O plugin directory during the contract test.
     from plugin.core.context import PluginContext
 
     ctx = PluginContext(
